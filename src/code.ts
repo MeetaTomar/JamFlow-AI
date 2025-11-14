@@ -1,0 +1,2539 @@
+/**
+ * Main plugin code - runs in FigJam sandbox
+ * Handles FigJam API interactions and orchestrates the plugin
+ */
+
+import { JSONParser } from './core/JSONParser';
+import { DocumentParserService, QwenAIService, ConfigLoaderService } from './services';
+import { getStylesForDiagramType, applyNodeStyle, applyConnectorStyle } from './styles/DiagramStyles';
+
+// HTML is inlined at build time
+declare function require(path: string): string;
+const html = require('../public/ui.html');
+
+// Debug logging helper - sends logs to UI console
+function debugLog(message: string, data?: any) {
+  console.log(message, data || '');
+  figma.ui.postMessage({
+    type: 'debug-log',
+    message: message,
+    data: data ? JSON.stringify(data, null, 2) : undefined
+  });
+}
+
+// Initialize JSONParser
+const parser = new JSONParser();
+
+// Show UI when plugin loads - Responsive window with collapsible debug drawer
+figma.showUI(html, { 
+  width: 1000,  // Larger default width
+  height: 900,  // Taller window for better content viewing
+  title: 'JSON Diagram Builder'
+});
+
+// Plugin initialization
+async function init(): Promise<void> {
+  console.log('FigJam JSON Diagram Builder initialized');
+  
+  // Load built-in templates
+  figma.ui.postMessage({
+    type: 'plugin-ready',
+    version: '1.0.0'
+  });
+}
+
+// Handle messages from UI
+figma.ui.onmessage = async (msg: any) => {
+  console.log('Received message:', msg.type);
+
+  try {
+    switch (msg.type) {
+      case 'get-templates':
+        await handleGetTemplates();
+        break;
+
+      case 'load-template':
+        await handleLoadTemplate(msg.templateId);
+        break;
+
+      case 'template-selected':
+        await handleTemplateSelected(msg.templateId);
+        break;
+
+      case 'parse-json':
+        await handleParseJSON(msg.input);
+        break;
+
+      case 'generate-diagram':
+        await handleGenerateDiagram(msg.input, msg.template, msg.mappings, msg.templateName, msg.layoutDirection);
+        break;
+
+      case 'export-diagram':
+        await handleExportDiagram(msg.format, msg.options);
+        break;
+
+      case 'save-template':
+        await handleSaveTemplate(msg.template);
+        break;
+
+      case 'ai-parse-file':
+        await handleAIParseFile(msg.fileName, msg.fileData);
+        break;
+
+      case 'ai-get-prompt':
+        await handleAIGetPrompt(msg.diagramType);
+        break;
+
+      case 'ai-extract-diagram':
+        await handleAIExtractDiagram(msg.content, msg.diagramType, msg.customPrompt, msg.diagramId, msg.layoutDirection);
+        break;
+
+      case 'analyze-with-template':
+        console.log('⚡ TEMPLATE: Received analyze-with-template request', {
+          templateId: msg.templateId,
+          promptLength: msg.customPrompt?.length,
+          layoutDirection: msg.layoutDirection,
+          context: msg.context
+        });
+        // Use the template prompt as the custom prompt for AI extraction
+        await handleAIExtractDiagram(
+          msg.context || `Generate a ${msg.templateId} diagram`,
+          msg.templateId,
+          msg.customPrompt,
+          `template-${msg.templateId}-${Date.now()}`,
+          msg.layoutDirection
+        );
+        break;
+
+      case 'combine-and-convert-flows':
+        await handleCombineAndConvertFlows(msg.flows, msg.targetType, msg.customPrompt);
+        break;
+
+      case 'resize-window':
+        figma.ui.resize(msg.width, msg.height);
+        break;
+
+      case 'cancel':
+        figma.closePlugin();
+        break;
+
+      default:
+        console.warn('Unknown message type:', msg.type);
+    }
+  } catch (error: any) {
+    figma.ui.postMessage({
+      type: 'error',
+      message: error.message || 'An unexpected error occurred',
+      stack: error.stack
+    });
+  }
+};
+
+// ============================================================================
+// Handler Functions
+// ============================================================================
+
+/**
+ * Get available templates
+ */
+async function handleGetTemplates(): Promise<void> {
+  // UX-specific diagram templates based on NN/g standards
+  const templates = [
+    { id: 'service-blueprint', name: 'Service Blueprint', icon: '🔷', description: 'Customer actions, frontstage, backstage, processes' },
+    { id: 'customer-journey', name: 'Customer Journey Map', icon: '🗺️', description: 'Phases, actions, thoughts, emotions timeline' },
+    { id: 'experience-map', name: 'Experience Map', icon: '✨', description: 'Generic user experience across touchpoints' },
+    { id: 'user-flow', name: 'User Flow Diagram', icon: '👤', description: 'User paths through product features' },
+    { id: 'task-flow', name: 'Task Flow', icon: '✅', description: 'Step-by-step task completion' },
+    { id: 'site-map', name: 'Site Map / IA', icon: '🏗️', description: 'Information architecture hierarchy' }
+  ];
+  
+  figma.ui.postMessage({
+    type: 'templates-loaded',
+    templates
+  });
+}
+
+/**
+ * Load a template and send its JSON to the UI
+ */
+async function handleLoadTemplate(templateId: string): Promise<void> {
+  console.log('Loading template:', templateId);
+  
+  // Template JSON data based on NN/g UX mapping standards
+  const templateData: { [key: string]: any } = {
+    
+    // SERVICE BLUEPRINT - NN/g standard with swim lanes
+    // Horizontal sections: Touchpoints → Customer → Frontstage → Backstage → Processes
+    // Vertical columns: Phases (aligned across all sections)
+    'service-blueprint': {
+      flow: [
+        // Phase 0: Awareness
+        { id: 'touch_0', label: '[Touchpoints] Social Media Ad', type: 'process', phase: 0, next: 'cust_0' },
+        { id: 'cust_0', label: '[Customer] See Advertisement', type: 'start', phase: 0, next: 'front_0' },
+        { id: 'front_0', label: '[Frontstage] Display Targeted Ad', type: 'process', phase: 0, next: 'back_0' },
+        { id: 'back_0', label: '[Backstage] Audience Targeting', type: 'process', phase: 0, next: 'proc_0' },
+        { id: 'proc_0', label: '[Process] Marketing Platform', type: 'process', phase: 0, next: 'cust_1' },
+        
+        // Phase 1: Browse
+        { id: 'touch_1', label: '[Touchpoints] Website', type: 'process', phase: 1, next: null },
+        { id: 'cust_1', label: '[Customer] Browse Products', type: 'process', phase: 1, next: 'front_1' },
+        { id: 'front_1', label: '[Frontstage] Live Chat Available', type: 'process', phase: 1, next: 'back_1' },
+        { id: 'back_1', label: '[Backstage] Track User Activity', type: 'process', phase: 1, next: 'proc_1' },
+        { id: 'proc_1', label: '[Process] Analytics System', type: 'process', phase: 1, next: 'cust_2' },
+        
+        // Phase 2: Select
+        { id: 'touch_2', label: '[Touchpoints] Product Page', type: 'process', phase: 2, next: null },
+        { id: 'cust_2', label: '[Customer] Select Product', type: 'process', phase: 2, next: 'front_2' },
+        { id: 'front_2', label: '[Frontstage] Show Recommendations', type: 'process', phase: 2, next: 'back_2' },
+        { id: 'back_2', label: '[Backstage] Check Stock', type: 'process', phase: 2, next: 'proc_2' },
+        { id: 'proc_2', label: '[Process] Inventory Database', type: 'process', phase: 2, next: 'cust_3' },
+        
+        // Phase 3: Purchase (Checkout + Confirmation)
+        { id: 'touch_3a', label: '[Touchpoints] Checkout Page', type: 'process', phase: 3, next: null },
+        { id: 'touch_3b', label: '[Touchpoints] Confirmation Email', type: 'process', phase: 3, next: null },
+        { id: 'cust_3', label: '[Customer] Complete Checkout', type: 'process', phase: 3, next: 'front_3' },
+        { id: 'front_3', label: '[Frontstage] Order Confirmation', type: 'process', phase: 3, next: 'back_3' },
+        { id: 'back_3', label: '[Backstage] Process Payment', type: 'process', phase: 3, next: 'proc_3' },
+        { id: 'proc_3', label: '[Process] Payment Gateway', type: 'process', phase: 3, next: 'back_4' },
+        
+        // Phase 4: Fulfillment
+        { id: 'touch_4', label: '[Touchpoints] Shipping Notification', type: 'process', phase: 4, next: null },
+        { id: 'back_4', label: '[Backstage] Pack Order', type: 'process', phase: 4, next: 'proc_4' },
+        { id: 'proc_4', label: '[Process] Warehouse System', type: 'process', phase: 4, next: 'back_5' },
+        { id: 'back_5', label: '[Backstage] Ship Package', type: 'process', phase: 4, next: 'front_4' },
+        { id: 'front_4', label: '[Frontstage] Send Tracking Info', type: 'process', phase: 4, next: 'cust_4' },
+        { id: 'cust_4', label: '[Customer] Track Shipment', type: 'process', phase: 4, next: 'cust_5' },
+        
+        // Phase 5: Delivery
+        { id: 'touch_5', label: '[Touchpoints] Package', type: 'process', phase: 5, next: null },
+        { id: 'cust_5', label: '[Customer] Receive Package', type: 'end', phase: 5, next: null },
+        { id: 'proc_5', label: '[Process] Logistics Tracking', type: 'process', phase: 5, next: null }
+      ]
+    },
+    
+    // CUSTOMER JOURNEY MAP - NN/g standard with phases, actions, thoughts, emotions
+    // CUSTOMER JOURNEY MAP - NN/g standard timeline format
+    // Horizontal sections: Phases → Actions → Thoughts → Emotions → Touchpoints
+    // No connectors - this is a timeline visualization, not a flow
+    'customer-journey': {
+      flow: [
+        // Phase 0: Awareness
+        { id: 'phase_0', label: '[Phases] Awareness', type: 'process', phase: 0, next: null },
+        { id: 'action_0', label: '[Actions] See social media ad for new fitness app', type: 'process', phase: 0, next: null },
+        { id: 'thought_0', label: '[Thoughts] "I\'ve been wanting to get healthier..."', type: 'process', phase: 0, next: null },
+        { id: 'emotion_0a', label: '[Emotions] 😊 Curious', type: 'process', phase: 0, next: null },
+        { id: 'touchpoint_0', label: '[Touchpoints] Instagram Ad', type: 'process', phase: 0, next: null },
+        
+        // Phase 1: Consideration
+        { id: 'phase_1', label: '[Phases] Consideration', type: 'process', phase: 1, next: null },
+        { id: 'action_1', label: '[Actions] Browse app features on website', type: 'process', phase: 1, next: null },
+        { id: 'thought_1', label: '[Thoughts] "Does this have what I need? Is it worth the price?"', type: 'process', phase: 1, next: null },
+        { id: 'emotion_1a', label: '[Emotions] 🤔 Uncertain', type: 'process', phase: 1, next: null },
+        { id: 'emotion_1b', label: '[Emotions] 😟 Skeptical', type: 'process', phase: 1, next: null },
+        { id: 'touchpoint_1a', label: '[Touchpoints] Website', type: 'process', phase: 1, next: null },
+        { id: 'touchpoint_1b', label: '[Touchpoints] Review Sites', type: 'process', phase: 1, next: null },
+        
+        // Phase 2: Sign-up
+        { id: 'phase_2', label: '[Phases] Sign-up', type: 'process', phase: 2, next: null },
+        { id: 'action_2', label: '[Actions] Create account and download app', type: 'process', phase: 2, next: null },
+        { id: 'thought_2', label: '[Thoughts] "Let\'s give this a try. I can always cancel."', type: 'process', phase: 2, next: null },
+        { id: 'emotion_2a', label: '[Emotions] 😅 Hopeful', type: 'process', phase: 2, next: null },
+        { id: 'emotion_2b', label: '[Emotions] 😬 Anxious', type: 'process', phase: 2, next: null },
+        { id: 'touchpoint_2a', label: '[Touchpoints] App Store', type: 'process', phase: 2, next: null },
+        { id: 'touchpoint_2b', label: '[Touchpoints] Email Confirmation', type: 'process', phase: 2, next: null },
+        
+        // Phase 3: Onboarding
+        { id: 'phase_3', label: '[Phases] Onboarding', type: 'process', phase: 3, next: null },
+        { id: 'action_3', label: '[Actions] Complete fitness profile and goals setup', type: 'process', phase: 3, next: null },
+        { id: 'thought_3', label: '[Thoughts] "This is taking longer than expected..."', type: 'process', phase: 3, next: null },
+        { id: 'emotion_3a', label: '[Emotions] 😐 Impatient', type: 'process', phase: 3, next: null },
+        { id: 'touchpoint_3', label: '[Touchpoints] Mobile App', type: 'process', phase: 3, next: null },
+        
+        // Phase 4: First Use
+        { id: 'phase_4', label: '[Phases] First Use', type: 'process', phase: 4, next: null },
+        { id: 'action_4', label: '[Actions] Complete first workout session', type: 'process', phase: 4, next: null },
+        { id: 'thought_4', label: '[Thoughts] "This is pretty good! I can do this!"', type: 'process', phase: 4, next: null },
+        { id: 'emotion_4a', label: '[Emotions] 😃 Excited', type: 'process', phase: 4, next: null },
+        { id: 'emotion_4b', label: '[Emotions] 💪 Motivated', type: 'process', phase: 4, next: null },
+        { id: 'touchpoint_4a', label: '[Touchpoints] Mobile App', type: 'process', phase: 4, next: null },
+        { id: 'touchpoint_4b', label: '[Touchpoints] Push Notification', type: 'process', phase: 4, next: null },
+        
+        // Phase 5: Regular Use
+        { id: 'phase_5', label: '[Phases] Regular Use', type: 'process', phase: 5, next: null },
+        { id: 'action_5', label: '[Actions] Use app 3-4 times per week, track progress', type: 'process', phase: 5, next: null },
+        { id: 'thought_5', label: '[Thoughts] "I\'m seeing real progress! This is part of my routine now."', type: 'process', phase: 5, next: null },
+        { id: 'emotion_5a', label: '[Emotions] 😍 Delighted', type: 'process', phase: 5, next: null },
+        { id: 'emotion_5b', label: '[Emotions] 🎯 Confident', type: 'process', phase: 5, next: null },
+        { id: 'touchpoint_5a', label: '[Touchpoints] Mobile App', type: 'process', phase: 5, next: null },
+        { id: 'touchpoint_5b', label: '[Touchpoints] Weekly Email Reports', type: 'process', phase: 5, next: null },
+        
+        // Phase 6: Advocacy
+        { id: 'phase_6', label: '[Phases] Advocacy', type: 'process', phase: 6, next: null },
+        { id: 'action_6', label: '[Actions] Recommend app to friends, post success story', type: 'process', phase: 6, next: null },
+        { id: 'thought_6', label: '[Thoughts] "Everyone should try this app!"', type: 'process', phase: 6, next: null },
+        { id: 'emotion_6a', label: '[Emotions] 🌟 Proud', type: 'process', phase: 6, next: null },
+        { id: 'touchpoint_6a', label: '[Touchpoints] Social Media', type: 'process', phase: 6, next: null },
+        { id: 'touchpoint_6b', label: '[Touchpoints] Referral Program', type: 'process', phase: 6, next: null }
+      ]
+    },
+    
+    // EXPERIENCE MAP - Generic human experience (product-agnostic, broader than journey map)
+    // Shows universal human behavior patterns without specific products/brands
+    // Horizontal sections: Phases → Actions → Thoughts → Emotions → Channels
+    // No connectors - this is a timeline visualization
+    'experience-map': {
+      flow: [
+        // Phase 0: Awareness
+        { id: 'phase_0', label: '[Phases] Awareness', type: 'process', phase: 0, next: null },
+        { id: 'action_0', label: '[Actions] Notice a problem in daily routine', type: 'process', phase: 0, next: null },
+        { id: 'thought_0', label: '[Thoughts] "Something needs to change..."', type: 'process', phase: 0, next: null },
+        { id: 'emotion_0a', label: '[Emotions] 😟 Frustrated', type: 'process', phase: 0, next: null },
+        { id: 'channel_0', label: '[Channels] Daily Life', type: 'process', phase: 0, next: null },
+        
+        // Phase 1: Research
+        { id: 'phase_1', label: '[Phases] Research', type: 'process', phase: 1, next: null },
+        { id: 'action_1', label: '[Actions] Search online, ask friends for recommendations', type: 'process', phase: 1, next: null },
+        { id: 'thought_1', label: '[Thoughts] "There are so many options. How do I choose?"', type: 'process', phase: 1, next: null },
+        { id: 'emotion_1a', label: '[Emotions] 🤔 Overwhelmed', type: 'process', phase: 1, next: null },
+        { id: 'emotion_1b', label: '[Emotions] 😐 Confused', type: 'process', phase: 1, next: null },
+        { id: 'channel_1a', label: '[Channels] Search Engines', type: 'process', phase: 1, next: null },
+        { id: 'channel_1b', label: '[Channels] Social Media', type: 'process', phase: 1, next: null },
+        { id: 'channel_1c', label: '[Channels] Word of Mouth', type: 'process', phase: 1, next: null },
+        
+        // Phase 2: Compare
+        { id: 'phase_2', label: '[Phases] Compare', type: 'process', phase: 2, next: null },
+        { id: 'action_2', label: '[Actions] Evaluate different approaches, read reviews', type: 'process', phase: 2, next: null },
+        { id: 'thought_2', label: '[Thoughts] "Which one is right for my situation?"', type: 'process', phase: 2, next: null },
+        { id: 'emotion_2a', label: '[Emotions] 🤷 Uncertain', type: 'process', phase: 2, next: null },
+        { id: 'channel_2a', label: '[Channels] Review Sites', type: 'process', phase: 2, next: null },
+        { id: 'channel_2b', label: '[Channels] Comparison Sites', type: 'process', phase: 2, next: null },
+        
+        // Phase 3: Decide
+        { id: 'phase_3', label: '[Phases] Decide', type: 'process', phase: 3, next: null },
+        { id: 'action_3', label: '[Actions] Make a choice, commit to an approach', type: 'process', phase: 3, next: null },
+        { id: 'thought_3', label: '[Thoughts] "I think this is the best option. Let\'s try it."', type: 'process', phase: 3, next: null },
+        { id: 'emotion_3a', label: '[Emotions] 😅 Hopeful', type: 'process', phase: 3, next: null },
+        { id: 'emotion_3b', label: '[Emotions] 😬 Nervous', type: 'process', phase: 3, next: null },
+        { id: 'channel_3', label: '[Channels] Various (depends on choice)', type: 'process', phase: 3, next: null },
+        
+        // Phase 4: Experience
+        { id: 'phase_4', label: '[Phases] Experience', type: 'process', phase: 4, next: null },
+        { id: 'action_4', label: '[Actions] Try the solution, integrate into routine', type: 'process', phase: 4, next: null },
+        { id: 'thought_4', label: '[Thoughts] "This is working pretty well so far..."', type: 'process', phase: 4, next: null },
+        { id: 'emotion_4a', label: '[Emotions] 😊 Pleased', type: 'process', phase: 4, next: null },
+        { id: 'channel_4', label: '[Channels] Direct Experience', type: 'process', phase: 4, next: null },
+        
+        // Phase 5: Evaluate
+        { id: 'phase_5', label: '[Phases] Evaluate', type: 'process', phase: 5, next: null },
+        { id: 'action_5', label: '[Actions] Assess if the solution meets needs', type: 'process', phase: 5, next: null },
+        { id: 'thought_5', label: '[Thoughts] "Did this solve my problem?"', type: 'process', phase: 5, next: null },
+        { id: 'emotion_5a', label: '[Emotions] 😃 Satisfied', type: 'process', phase: 5, next: null },
+        { id: 'emotion_5b', label: '[Emotions] 😞 Disappointed', type: 'process', phase: 5, next: null },
+        { id: 'channel_5', label: '[Channels] Self Reflection', type: 'process', phase: 5, next: null },
+        
+        // Phase 6: Share/Repeat
+        { id: 'phase_6', label: '[Phases] Share/Repeat', type: 'process', phase: 6, next: null },
+        { id: 'action_6', label: '[Actions] Tell others about experience or try different approach', type: 'process', phase: 6, next: null },
+        { id: 'thought_6', label: '[Thoughts] "Others should know about this!"', type: 'process', phase: 6, next: null },
+        { id: 'emotion_6a', label: '[Emotions] 🌟 Enthusiastic', type: 'process', phase: 6, next: null },
+        { id: 'emotion_6b', label: '[Emotions] 🔄 Ready to try again', type: 'process', phase: 6, next: null },
+        { id: 'channel_6a', label: '[Channels] Word of Mouth', type: 'process', phase: 6, next: null },
+        { id: 'channel_6b', label: '[Channels] Online Reviews', type: 'process', phase: 6, next: null }
+      ]
+    },
+    
+    // USER FLOW - Product-specific user paths
+    'user-flow': {
+      flow: [
+        { id: 'entry', label: 'Entry Point', type: 'start', next: 'auth_check' },
+        { id: 'auth_check', label: 'Check Auth', type: 'decision', next: { 'Logged In': 'dashboard', 'Guest': 'landing' } },
+        { id: 'landing', label: 'Landing Page', type: 'process', next: 'signup_decision' },
+        { id: 'signup_decision', label: 'Sign Up?', type: 'decision', next: { 'Yes': 'signup', 'No': 'browse' } },
+        { id: 'signup', label: 'Create Account', type: 'process', next: 'dashboard' },
+        { id: 'browse', label: 'Browse as Guest', type: 'process', next: 'view_item' },
+        { id: 'view_item', label: 'View Item', type: 'process', next: 'add_cart_decision' },
+        { id: 'add_cart_decision', label: 'Add to Cart?', type: 'decision', next: { 'Yes': 'cart', 'No': 'browse' } },
+        { id: 'cart', label: 'Shopping Cart', type: 'process', next: 'checkout_decision' },
+        { id: 'checkout_decision', label: 'Checkout?', type: 'decision', next: { 'Yes': 'checkout', 'No': 'browse' } },
+        { id: 'checkout', label: 'Checkout Flow', type: 'process', next: 'complete' },
+        { id: 'dashboard', label: 'User Dashboard', type: 'process', next: ['profile', 'orders', 'browse'] },
+        { id: 'profile', label: 'Profile', type: 'process', next: 'dashboard' },
+        { id: 'orders', label: 'My Orders', type: 'process', next: 'dashboard' },
+        { id: 'complete', label: 'Order Complete', type: 'end', next: null }
+      ]
+    },
+    
+    // TASK FLOW - Linear task completion
+    'task-flow': {
+      flow: [
+        { id: 'task_start', label: 'Initiate Task', type: 'start', next: 'step1' },
+        { id: 'step1', label: 'Step 1: Collect Data', type: 'process', next: 'validate1' },
+        { id: 'validate1', label: 'Validate Data', type: 'decision', next: { 'Valid': 'step2', 'Invalid': 'error1' } },
+        { id: 'error1', label: 'Error: Fix Input', type: 'process', next: 'step1' },
+        { id: 'step2', label: 'Step 2: Process', type: 'process', next: 'step3' },
+        { id: 'step3', label: 'Step 3: Review', type: 'process', next: 'confirm' },
+        { id: 'confirm', label: 'User Confirms', type: 'decision', next: { 'Confirm': 'submit', 'Edit': 'step1', 'Cancel': 'cancel' } },
+        { id: 'submit', label: 'Submit Task', type: 'process', next: 'success' },
+        { id: 'success', label: 'Task Complete ✓', type: 'end', next: null },
+        { id: 'cancel', label: 'Task Cancelled', type: 'end', next: null }
+      ]
+    },
+    
+    // SITE MAP / INFORMATION ARCHITECTURE
+    'site-map': {
+      flow: [
+        // Level 1: Homepage
+        { id: 'home', label: 'Homepage', type: 'start', next: ['products', 'about', 'resources', 'support'] },
+        
+        // Level 2: Main sections
+        { id: 'products', label: 'Products', type: 'process', next: ['prod_cat1', 'prod_cat2', 'prod_all'] },
+        { id: 'about', label: 'About Us', type: 'process', next: ['about_team', 'about_story', 'about_contact'] },
+        { id: 'resources', label: 'Resources', type: 'process', next: ['res_blog', 'res_docs', 'res_videos'] },
+        { id: 'support', label: 'Support', type: 'process', next: ['sup_faq', 'sup_contact', 'sup_chat'] },
+        
+        // Level 3: Products subsections
+        { id: 'prod_cat1', label: 'Category A', type: 'process', next: 'prod_detail' },
+        { id: 'prod_cat2', label: 'Category B', type: 'process', next: 'prod_detail' },
+        { id: 'prod_all', label: 'All Products', type: 'process', next: 'prod_detail' },
+        { id: 'prod_detail', label: 'Product Detail', type: 'end', next: null },
+        
+        // Level 3: About subsections
+        { id: 'about_team', label: 'Team', type: 'end', next: null },
+        { id: 'about_story', label: 'Our Story', type: 'end', next: null },
+        { id: 'about_contact', label: 'Contact', type: 'end', next: null },
+        
+        // Level 3: Resources subsections
+        { id: 'res_blog', label: 'Blog', type: 'process', next: 'res_article' },
+        { id: 'res_article', label: 'Article', type: 'end', next: null },
+        { id: 'res_docs', label: 'Documentation', type: 'end', next: null },
+        { id: 'res_videos', label: 'Video Library', type: 'end', next: null },
+        
+        // Level 3: Support subsections
+        { id: 'sup_faq', label: 'FAQ', type: 'end', next: null },
+        { id: 'sup_contact', label: 'Contact Form', type: 'end', next: null },
+        { id: 'sup_chat', label: 'Live Chat', type: 'end', next: null }
+      ]
+    }
+  };
+  
+  const data = templateData[templateId];
+  
+  // Get template name for title
+  const templateNames: { [key: string]: string } = {
+    'service-blueprint': 'Service Blueprint',
+    'customer-journey': 'Customer Journey Map',
+    'experience-map': 'Experience Map',
+    'user-flow': 'User Flow Diagram',
+    'task-flow': 'Task Flow',
+    'site-map': 'Site Map / Information Architecture'
+  };
+  
+  if (data) {
+    figma.ui.postMessage({
+      type: 'template-loaded',
+      templateId,
+      templateName: templateNames[templateId] || templateId,
+      data
+    });
+  } else {
+    figma.ui.postMessage({
+      type: 'error',
+      message: `Template '${templateId}' not found`
+    });
+  }
+}
+
+async function handleTemplateSelected(templateId: string): Promise<void> {
+  // TODO: Fetch template details
+  console.log('Template selected:', templateId);
+  
+  figma.ui.postMessage({
+    type: 'template-loaded',
+    templateId
+  });
+}
+
+/**
+ * Parse JSON and send structure back to UI
+ */
+async function handleParseJSON(jsonContent: string): Promise<void> {
+  try {
+    // Use JSONParser to parse
+    const parsed = parser.parse(jsonContent);
+    
+    figma.ui.postMessage({
+      type: 'json-parsed',
+      success: true,
+      data: parsed,
+      message: 'JSON parsed successfully!'
+    });
+    
+  } catch (error: any) {
+    figma.ui.postMessage({
+      type: 'json-parsed',
+      success: false,
+      error: error.message
+    });
+  }
+}
+
+/**
+ * Generate FigJam diagram from JSON data
+ */
+/**
+ * Generate FigJam diagram from JSON data
+ */
+async function handleGenerateDiagram(
+  input: any,
+  template: any,
+  mappings: any,
+  templateName?: string,
+  layoutDirection?: string
+): Promise<void> {
+  try {
+    console.log('handleGenerateDiagram called with input:', input);
+    console.log('input type:', typeof input);
+    console.log('templateName:', templateName);
+    console.log('layoutDirection:', layoutDirection || 'default');
+    
+    figma.ui.postMessage({
+      type: 'progress-update',
+      message: 'Creating diagram...',
+      progress: 25
+    });
+    
+    // The input is already parsed JSON object from the UI
+    const jsonData = input;
+    console.log('Final jsonData:', jsonData);
+    console.log('jsonData keys:', jsonData ? Object.keys(jsonData) : 'null/undefined');
+    
+    figma.ui.postMessage({
+      type: 'progress-update',
+      message: 'Building nodes...',
+      progress: 50
+    });
+    
+    // Create diagram from the data
+    await createSimpleDiagram(jsonData, templateName, layoutDirection);
+    
+    figma.ui.postMessage({
+      type: 'progress-update',
+      message: 'Complete!',
+      progress: 100
+    });
+    
+    figma.ui.postMessage({
+      type: 'diagram-generated',
+      success: true,
+      message: 'Diagram created successfully!'
+    });
+    
+  } catch (error: any) {
+    figma.ui.postMessage({
+      type: 'error',
+      message: `Failed to generate diagram: ${error.message}`
+    });
+  }
+}
+
+/**
+ * Create a flowchart diagram from JSON data
+ * Understands flowchart-specific structure with id, label, type, next
+ * Also detects and renders swim-lane diagrams (Service Blueprint, Journey Map, Experience Map)
+ */
+async function createSimpleDiagram(data: any, templateName?: string, layoutDirection?: string): Promise<void> {
+  const nodes: Map<string, ShapeWithTextNode> = new Map();
+  const connectors: ConnectorNode[] = [];
+  
+  // Load Inter font (default FigJam font)
+  await figma.loadFontAsync({ family: "Inter", style: "Medium" });
+  
+  // Log layout direction
+  if (layoutDirection) {
+    console.log(`🎨 LAYOUT DIRECTION: ${layoutDirection}`);
+  }
+  
+  // Check for creative mode visual styles
+  const customVisualStyle = data.visualStyle || null;
+  if (customVisualStyle) {
+    console.log('🎨 CREATIVE MODE: Using AI-generated custom visual styles');
+    console.log('Custom styles:', JSON.stringify(customVisualStyle, null, 2));
+  }
+  
+  // DEBUG: Log the incoming data structure
+  console.log('🔍 DEBUG - Received data:', JSON.stringify(data, null, 2));
+  console.log('🔍 DEBUG - data.type:', data.type);
+  console.log('🔍 DEBUG - data.data exists:', !!data.data);
+  console.log('🔍 DEBUG - data.phases exists:', !!data.phases);
+  console.log('🔍 DEBUG - data.data?.phases exists:', !!(data.data && data.data.phases));
+  console.log('🔍 DEBUG - data.data?.userFlow exists:', !!(data.data && data.data.userFlow));
+  
+  // Extract flow data from various possible structures
+  let flowData = null;
+  let matrixData = null;
+  
+  // PRIORITY 1: Check for matrix/swimlane formats FIRST based on diagram type
+  // Customer Journey and Experience Map both use phases array structure
+  // NOTE: AI returns data at ROOT level (data.phases), not nested (data.data.phases)
+  if (data.type === 'customer-journey' && data.phases) {
+    console.log('✅ Detected as Customer Journey with phases (root level)');
+    matrixData = { type: 'customer-journey', data: { phases: data.phases } };
+  } else if (data.type === 'experience-map' && data.phases) {
+    console.log('✅ Detected as Experience Map with phases (root level)');
+    matrixData = { type: 'customer-journey', data: { phases: data.phases } };
+  } else if (data.type === 'service-blueprint' && data.swimlanes) {
+    console.log('✅ Detected as Service Blueprint with swimlanes (root level)');
+    matrixData = { type: 'service-blueprint', data: { swimlanes: data.swimlanes } };
+  } else if (data.type === 'service-blueprint' && data.data && data.data.serviceBlueprint) {
+    console.log('✅ Detected as Service Blueprint with nested serviceBlueprint structure');
+    // Convert serviceBlueprint.stages to swimlanes format
+    const stages = data.data.serviceBlueprint.stages || [];
+    matrixData = { type: 'service-blueprint', data: { swimlanes: stages } };
+  } else if (data.data && data.data.phases) {
+    console.log('✅ Detected phases in nested data.data.phases');
+    matrixData = { type: 'customer-journey', data: data.data };
+  } else if (data.data && data.data.swimlanes) {
+    console.log('✅ Detected swimlanes in nested data.data.swimlanes');
+    matrixData = { type: 'service-blueprint', data: data.data };
+  }
+  
+  // PRIORITY 2: Only check for flowchart formats if NOT a matrix diagram
+  if (!matrixData) {
+    // Check for AI-extracted diagram structure with userFlow format (flowcharts)
+    if (data.data && data.data.userFlow && Array.isArray(data.data.userFlow)) {
+      console.log('⚠️ Detected as userFlow flowchart');
+      flowData = data.data.userFlow;
+    }
+    
+    // Check if this is a flowchart format (has 'flow' array)
+    if (data.flow && Array.isArray(data.flow)) {
+      console.log('⚠️ Detected as flow array flowchart');
+      flowData = data.flow;
+    }
+  } else {
+    console.log('✅ matrixData set, skipping flowchart detection');
+  }
+  
+  // Render based on diagram type
+  if (matrixData) {
+    await createMatrixDiagram(matrixData, nodes, connectors, templateName);
+  } else if (flowData && Array.isArray(flowData)) {
+    // Detect if this is a swim-lane diagram by checking for lane markers in labels
+    const hasSwimLanes = detectSwimLanes(flowData);
+    
+    if (hasSwimLanes) {
+      await createSwimLaneDiagram(flowData, nodes, connectors, templateName, data.type);
+    } else {
+      await createFlowchartDiagram(flowData, nodes, connectors, templateName, data.type, layoutDirection);
+    }
+  } else {
+    // Generic JSON structure - vertical layout
+    await createGenericDiagram(data, nodes, connectors, templateName);
+  }
+  
+  // Select all created nodes and zoom to them
+  const allNodes: SceneNode[] = [...Array.from(nodes.values()), ...connectors];
+  
+  if (allNodes.length > 0) {
+    figma.currentPage.selection = allNodes;
+    figma.viewport.scrollAndZoomIntoView(allNodes);
+  }
+}
+
+/**
+ * Detect if a flow array represents a swim-lane diagram
+ * Looks for lane markers like [Customer], [Frontstage], [Actions], [Emotions], etc.
+ */
+function detectSwimLanes(flow: any[]): boolean {
+  const lanePattern = /^\[(Customer|Frontstage|Backstage|Process|Phases|Actions|Thoughts|Emotions|Touchpoints|PHASE|💭|😊|😅|🤔|😍|😟|😐|😃|�|🌟|🎯|✅|❌)\]/i;
+  
+  // Check if at least 30% of nodes have lane markers
+  const nodesWithLanes = flow.filter(step => 
+    step.label && lanePattern.test(step.label)
+  ).length;
+  
+  return nodesWithLanes >= flow.length * 0.3;
+}
+
+/**
+ * Create a swim-lane diagram (Service Blueprint, Journey Map, Experience Map)
+ * Uses FigJam sections as horizontal swim lanes aligned to vertical phase columns
+ */
+async function createSwimLaneDiagram(
+  flow: any[],
+  nodes: Map<string, ShapeWithTextNode>,
+  connectors: ConnectorNode[],
+  templateName?: string,
+  diagramType?: string
+): Promise<void> {
+  console.log('Creating swim-lane diagram with', flow.length, 'nodes');
+  
+  // Get styles for this diagram type (default to customer-journey for swimlanes)
+  const styles = getStylesForDiagramType(diagramType || 'customer-journey');
+  console.log(`🎨 Using ${diagramType || 'customer-journey'} styles for swimlane`);
+  
+  // Constants for layout
+  const BASE_PHASE_WIDTH = 280;
+  const NODE_WIDTH = 180;
+  const NODE_HEIGHT = 70;
+  const NODE_SPACING_HORIZONTAL = 20; // Spacing between nodes side-by-side in same phase
+  const NODE_SPACING_VERTICAL = 15; // Spacing between nodes stacked in same phase
+  const SECTION_HEIGHT = 220;
+  const SECTION_SPACING = 10;
+  const SEPARATOR_LINE_SPACING = 20;
+  const SECTION_PADDING_LEFT = 50;
+  const SECTION_PADDING_TOP = 40;
+  const PHASE_HEADER_HEIGHT = 60;
+  
+  // Calculate starting position
+  let startX = 100;
+  let startY = 100;
+  
+  const existingNodes = figma.currentPage.children.filter(
+    node => node.type === 'SHAPE_WITH_TEXT' || node.type === 'CONNECTOR' || node.type === 'SECTION'
+  );
+  
+  if (existingNodes.length > 0) {
+    const maxX = Math.max(...existingNodes.map(node => node.x + node.width));
+    startX = maxX + 600;
+  }
+  
+  // Parse flow data to extract sections and phases
+  const blueprintData = parseServiceBlueprintData(flow);
+  const sections = blueprintData.sections;
+  const sectionOrder = blueprintData.sectionOrder;
+  const maxPhase = blueprintData.maxPhase;
+  
+  // Collect all unique phases (including decimals like 3.5)
+  const allPhases = new Set<number>();
+  for (const [sectionName, sectionData] of sections.entries()) {
+    for (const node of sectionData) {
+      allPhases.add(node.phase);
+    }
+  }
+  const sortedPhases = Array.from(allPhases).sort((a, b) => a - b);
+  
+  // Calculate how many nodes are in each phase (within each section, to find max)
+  const maxNodesPerPhase = new Map<number, number>();
+  for (const phase of sortedPhases) {
+    let maxNodesInPhase = 0;
+    for (const [sectionName, sectionData] of sections.entries()) {
+      const nodesInPhaseInSection = sectionData.filter(n => n.phase === phase).length;
+      maxNodesInPhase = Math.max(maxNodesInPhase, nodesInPhaseInSection);
+    }
+    maxNodesPerPhase.set(phase, maxNodesInPhase);
+  }
+  
+  // Calculate width for each phase based on max nodes in that phase
+  const phaseWidths = new Map<number, number>();
+  const phaseStartX = new Map<number, number>();
+  let currentPhaseX = SECTION_PADDING_LEFT;
+  
+  for (const phase of sortedPhases) {
+    const nodeCount = maxNodesPerPhase.get(phase) || 1;
+    const phaseWidth = nodeCount * NODE_WIDTH + (nodeCount - 1) * NODE_SPACING_HORIZONTAL + 100; // +100 for padding
+    phaseWidths.set(phase, phaseWidth);
+    phaseStartX.set(phase, currentPhaseX);
+    currentPhaseX += phaseWidth;
+  }
+  
+  const totalWidth = currentPhaseX + SECTION_PADDING_LEFT;
+  
+  console.log('Detected sections:', sectionOrder);
+  console.log('All phases:', sortedPhases);
+  console.log('Max nodes per phase:', Array.from(maxNodesPerPhase.entries()));
+  
+  // Create PHASE HEADER section at the top
+  let currentY = startY;
+  const phaseHeaderSection = figma.createSection();
+  phaseHeaderSection.name = 'PHASES';
+  phaseHeaderSection.x = startX;
+  phaseHeaderSection.y = currentY;
+  phaseHeaderSection.resizeWithoutConstraints(totalWidth, PHASE_HEADER_HEIGHT);
+  phaseHeaderSection.fills = [{ type: 'SOLID', color: { r: 0.97, g: 0.97, b: 0.97 }, opacity: 1.0 }];
+  
+  // Add phase labels
+  for (const phase of sortedPhases) {
+    const phaseLabel = figma.createText();
+    await figma.loadFontAsync({ family: "Inter", style: "Bold" });
+    const phaseX = phaseStartX.get(phase) || 0;
+    const phaseW = phaseWidths.get(phase) || BASE_PHASE_WIDTH;
+    phaseLabel.x = startX + phaseX + phaseW / 2 - 40;
+    phaseLabel.y = currentY + 20;
+    phaseLabel.characters = `Phase ${phase}`;
+    phaseLabel.fontSize = 16;
+    phaseLabel.fills = [{ type: 'SOLID', color: { r: 0.3, g: 0.3, b: 0.3 } }];
+  }
+  
+  currentY += PHASE_HEADER_HEIGHT + SECTION_SPACING;
+  
+  // Create FigJam sections and nodes
+  const figmaSections: SectionNode[] = [];
+  figmaSections.push(phaseHeaderSection);
+  
+  for (let sectionIdx = 0; sectionIdx < sectionOrder.length; sectionIdx++) {
+    const sectionName = sectionOrder[sectionIdx];
+    const sectionData = sections.get(sectionName);
+    if (!sectionData) continue;
+    
+    // Check if this section needs a separator line before it
+    const needsSeparator = ['FRONTSTAGE', 'BACKSTAGE', 'PROCESS'].includes(sectionName.toUpperCase());
+    if (needsSeparator) {
+      // Draw separator line centered between the previous section and this one
+      const separatorY = currentY + SECTION_SPACING / 2;
+      const separatorLine = figma.createLine();
+      separatorLine.x = startX;
+      separatorLine.y = separatorY;
+      separatorLine.resize(totalWidth, 0);
+      separatorLine.strokes = [{ type: 'SOLID', color: { r: 0.2, g: 0.2, b: 0.2 } }];
+      separatorLine.strokeWeight = 2;
+      separatorLine.name = getLineOfSeparationName(sectionName);
+      
+      // Add line label
+      const lineLabel = figma.createText();
+      await figma.loadFontAsync({ family: "Inter", style: "Medium" });
+      lineLabel.x = startX + 10;
+      lineLabel.y = separatorY - 18;
+      lineLabel.characters = getLineOfSeparationName(sectionName);
+      lineLabel.fontSize = 11;
+      lineLabel.fills = [{ type: 'SOLID', color: { r: 0.4, g: 0.4, b: 0.4 } }];
+    }
+    
+    currentY += SECTION_SPACING;
+    
+    // Determine section height - Emotions section is double height
+    const isEmotionsSection = sectionName.toUpperCase().includes('EMOTION');
+    const sectionHeight = isEmotionsSection ? SECTION_HEIGHT * 2 : SECTION_HEIGHT;
+    
+    // Create section
+    const section = figma.createSection();
+    section.name = sectionName;
+    section.x = startX;
+    section.y = currentY;
+    section.resizeWithoutConstraints(totalWidth, sectionHeight);
+    
+    // Set section color
+    const sectionColor = getSectionColor(sectionName);
+    section.fills = [{ type: 'SOLID', color: sectionColor, opacity: 0.3 }];
+    
+    figmaSections.push(section);
+    
+    // Create nodes within this section
+    // Group nodes by phase to handle multiple nodes per phase
+    const nodesByPhase = new Map<number, any[]>();
+    for (const nodeData of sectionData) {
+      if (!nodesByPhase.has(nodeData.phase)) {
+        nodesByPhase.set(nodeData.phase, []);
+      }
+      nodesByPhase.get(nodeData.phase)!.push(nodeData);
+    }
+    
+    // Place nodes - position within section and add as children
+    for (const [phase, phaseNodes] of nodesByPhase.entries()) {
+      const numNodes = phaseNodes.length;
+      const phaseX = phaseStartX.get(phase) || 0;
+      const phaseW = phaseWidths.get(phase) || BASE_PHASE_WIDTH;
+      
+      // Calculate total width needed for nodes side-by-side
+      const totalNodesWidth = numNodes * NODE_WIDTH + (numNodes - 1) * NODE_SPACING_HORIZONTAL;
+      const startNodeX = phaseX + (phaseW - totalNodesWidth) / 2;
+      
+      // Place each node horizontally side-by-side in this phase
+      for (let i = 0; i < numNodes; i++) {
+        const nodeData = phaseNodes[i];
+        // Position nodes side-by-side, relative to section
+        const nodeX = startNodeX + i * (NODE_WIDTH + NODE_SPACING_HORIZONTAL);
+        
+        // For Emotions section, position based on sentiment
+        let nodeY: number;
+        if (isEmotionsSection) {
+          const cleanLabel = nodeData.label.replace(/^\[.*?\]\s*/, '');
+          const sentiment = getEmotionSentiment(cleanLabel);
+          const midY = sectionHeight / 2;
+          
+          if (sentiment === 'positive') {
+            // Positive emotions in upper third
+            nodeY = midY * 0.4 - NODE_HEIGHT / 2;
+          } else if (sentiment === 'negative') {
+            // Negative emotions in lower third
+            nodeY = midY * 1.6 - NODE_HEIGHT / 2;
+          } else {
+            // Neutral emotions on centerline
+            nodeY = midY - NODE_HEIGHT / 2;
+          }
+        } else {
+          // Center nodes vertically in normal sections
+          nodeY = SECTION_PADDING_TOP + (SECTION_HEIGHT - SECTION_PADDING_TOP * 2 - NODE_HEIGHT) / 2;
+        }
+        
+        // Extract clean label
+        const cleanLabel = nodeData.label.replace(/^\[.*?\]\s*/, '');
+        
+        // Determine shape type
+        let shapeType: 'SQUARE' | 'DIAMOND' | 'ROUNDED_RECTANGLE' = 'SQUARE';
+        if (nodeData.type === 'decision') shapeType = 'DIAMOND';
+        else if (nodeData.type === 'start' || nodeData.type === 'end') shapeType = 'ROUNDED_RECTANGLE';
+        else if (isEmotionsSection) shapeType = 'ROUNDED_RECTANGLE'; // Emotions use rounded rectangles
+        
+        // Create shape with relative positioning
+        const shape = figma.createShapeWithText();
+        shape.shapeType = shapeType;
+        shape.x = nodeX;
+        shape.y = nodeY;
+        
+        // Calculate size based on text content
+        const charCount = cleanLabel.length;
+        let nodeWidth = NODE_WIDTH;
+        let nodeHeight = NODE_HEIGHT;
+        
+        // For diamonds, maintain 1:1 aspect ratio and size based on content
+        if (shapeType === 'DIAMOND') {
+          // Estimate required size based on text
+          const estimatedWidth = Math.max(150, Math.min(400, charCount * 7 + 60));
+          // Use square dimensions for diamond (1:1 ratio)
+          nodeWidth = estimatedWidth;
+          nodeHeight = estimatedWidth;
+        } else if (charCount > 30) {
+          // For long text in non-diamonds, allow width expansion
+          nodeWidth = Math.min(400, NODE_WIDTH + (charCount - 30) * 3);
+        }
+        
+        shape.resize(nodeWidth, nodeHeight);
+        shape.text.characters = cleanLabel;
+        
+        // Apply appropriate style based on section name and node type
+        let nodeStyle;
+        const sectionNameUpper = sectionName.toUpperCase();
+        
+        if (sectionNameUpper.includes('PHASE')) {
+          nodeStyle = styles.phase;
+        } else if (sectionNameUpper.includes('ACTION')) {
+          nodeStyle = styles.action;
+        } else if (sectionNameUpper.includes('TOUCHPOINT') || sectionNameUpper.includes('CHANNEL')) {
+          nodeStyle = styles.touchpoint;
+        } else if (sectionNameUpper.includes('EMOTION')) {
+          // Determine emotion sentiment from position or label
+          const sentiment = nodeData.label.toLowerCase();
+          if (sentiment.includes('happy') || sentiment.includes('excited') || sentiment.includes('satisfied') || sentiment.includes('delighted')) {
+            nodeStyle = styles.emotionPositive;
+          } else if (sentiment.includes('frustrated') || sentiment.includes('angry') || sentiment.includes('disappointed') || sentiment.includes('confused')) {
+            nodeStyle = styles.emotionNegative;
+          } else {
+            nodeStyle = styles.emotionNeutral;
+          }
+        } else if (sectionNameUpper.includes('CUSTOMER')) {
+          nodeStyle = styles.customerAction;
+        } else if (sectionNameUpper.includes('FRONTSTAGE')) {
+          nodeStyle = styles.frontstage;
+        } else if (sectionNameUpper.includes('BACKSTAGE')) {
+          nodeStyle = styles.backstage;
+        } else if (sectionNameUpper.includes('SUPPORT')) {
+          nodeStyle = styles.support;
+        } else if (nodeData.type === 'start') {
+          nodeStyle = styles.start;
+        } else if (nodeData.type === 'end') {
+          nodeStyle = styles.end;
+        } else if (nodeData.type === 'decision') {
+          nodeStyle = styles.decision;
+        } else {
+          nodeStyle = styles.process;
+        }
+        
+        // Apply the style
+        applyNodeStyle(shape, nodeStyle);
+        
+        // Add shape to section
+        section.appendChild(shape);
+        
+        nodes.set(nodeData.id, shape);
+      }
+    }
+    
+    // Add centerline reference for Emotions section
+    if (isEmotionsSection) {
+      const centerLine = figma.createLine();
+      centerLine.name = 'Emotion Baseline';
+      centerLine.x = 0;
+      centerLine.y = sectionHeight / 2;
+      centerLine.resize(totalWidth, 0);
+      centerLine.strokes = [{ type: 'SOLID', color: { r: 0.7, g: 0.7, b: 0.7 } }];
+      centerLine.strokeWeight = 1;
+      centerLine.dashPattern = [5, 5];
+      centerLine.opacity = 0.5;
+      
+      section.appendChild(centerLine);
+    }
+    
+    currentY += sectionHeight;
+  }
+  
+  // Check if this is a Customer Journey Map or Experience Map (no connectors)
+  // These are timeline-based, not flow-based
+  const isTimelineMap = sectionOrder.some(section => 
+    ['Phases', 'Actions', 'Thoughts', 'Emotions', 'Touchpoints', 'Channels'].includes(section)
+  );
+  
+  // Create connectors between nodes (only for Service Blueprints, not Journey/Experience Maps)
+  if (!isTimelineMap) {
+    for (const step of flow) {
+      const fromNode = nodes.get(step.id);
+      if (!fromNode || !step.next) continue;
+      
+      if (typeof step.next === 'string') {
+        const toNode = nodes.get(step.next);
+        if (toNode) {
+          createConnector(fromNode, toNode, connectors);
+        }
+      } else if (Array.isArray(step.next)) {
+        for (const nextId of step.next) {
+          const toNode = nodes.get(nextId);
+          if (toNode) {
+            createConnector(fromNode, toNode, connectors);
+          }
+        }
+      } else if (typeof step.next === 'object') {
+        for (const [label, nextId] of Object.entries(step.next)) {
+          const toNode = nodes.get(nextId as string);
+          if (toNode) {
+            createConnector(fromNode, toNode, connectors, label);
+          }
+        }
+      }
+    }
+  }
+  
+  console.log('Created', figmaSections.length, 'sections with', nodes.size, 'nodes');
+  
+  // Wrap everything in a parent section with the template name if provided
+  if (templateName && figmaSections.length > 0) {
+    // For swim-lane diagrams, only use sections for bounds (connectors follow nodes automatically)
+    const allContent = [...figmaSections];
+    const minX = Math.min(...allContent.map(n => n.x));
+    const minY = Math.min(...allContent.map(n => n.y));
+    const maxX = Math.max(...allContent.map(n => n.x + n.width));
+    const maxY = Math.max(...allContent.map(n => n.y + n.height));
+    
+    const wrapperSection = figma.createSection();
+    wrapperSection.name = templateName;
+    wrapperSection.x = minX - 20; // Add padding
+    wrapperSection.y = minY - 20;
+    wrapperSection.resizeWithoutConstraints(maxX - minX + 40, maxY - minY + 40);
+    wrapperSection.fills = []; // Transparent wrapper
+    
+    // Adjust positions to be relative to wrapper section before appending
+    const offsetX = wrapperSection.x;
+    const offsetY = wrapperSection.y;
+    
+    // Append sections (adjust their positions)
+    for (const section of figmaSections) {
+      section.x -= offsetX;
+      section.y -= offsetY;
+      wrapperSection.appendChild(section);
+    }
+    
+    // Append connectors (they don't need position adjustment - they follow their endpoint nodes)
+    for (const connector of connectors) {
+      wrapperSection.appendChild(connector);
+    }
+  }
+}
+
+/**
+ * Parse flow data to extract swim-lane sections and phases
+ * Supports Service Blueprints and Customer Journey Maps
+ * Service Blueprint order: Phases → Touchpoints → Customer → Frontstage → Backstage → Process
+ * Customer Journey order: Phases → Actions → Thoughts → Emotions → Touchpoints
+ */
+function parseServiceBlueprintData(flow: any[]): {
+  sections: Map<string, Array<{ id: string; label: string; type: string; phase: number }>>;
+  sectionOrder: string[];
+  maxPhase: number;
+} {
+  const sections = new Map<string, Array<{ id: string; label: string; type: string; phase: number }>>();
+  const phaseCounter = new Map<string, number>();
+  let maxPhase = 0;
+  
+  // Define section ordering (top to bottom)
+  const sectionPriority: { [key: string]: number } = {
+    // Service Blueprint sections
+    'Phases': 0,
+    'Phase': 0,
+    'PHASE': 0,
+    'Touchpoints': 1,
+    'Touchpoint': 1,
+    'Customer': 2,
+    'CUSTOMER': 2,
+    'Frontstage': 3,
+    'FRONTSTAGE': 3,
+    'Backstage': 4,
+    'BACKSTAGE': 4,
+    'Process': 5,
+    'PROCESS': 5,
+    'Support': 5,
+    // Customer Journey Map / Experience Map sections
+    'Actions': 1,
+    'Thoughts': 2,
+    'Emotions': 3,
+    'Channels': 4
+  };
+  
+  for (const step of flow) {
+    // Extract section name from label [SectionName]
+    const sectionMatch = step.label.match(/^\[(.*?)\]/);
+    const sectionName = sectionMatch ? sectionMatch[1] : 'Customer';
+    
+    // Get or initialize section array
+    if (!sections.has(sectionName)) {
+      sections.set(sectionName, []);
+      phaseCounter.set(sectionName, 0);
+    }
+    
+    // Get phase from step.phase property or auto-assign sequentially
+    const phase = step.phase !== undefined ? step.phase : (phaseCounter.get(sectionName) || 0);
+    phaseCounter.set(sectionName, phase + 1);
+    maxPhase = Math.max(maxPhase, phase);
+    
+    // Add to section
+    sections.get(sectionName)!.push({
+      id: step.id,
+      label: step.label,
+      type: step.type || 'process',
+      phase
+    });
+  }
+  
+  // Sort sections by priority
+  const sectionOrder = Array.from(sections.keys()).sort((a, b) => {
+    const priorityA = sectionPriority[a] ?? 999;
+    const priorityB = sectionPriority[b] ?? 999;
+    return priorityA - priorityB;
+  });
+  
+  return { sections, sectionOrder, maxPhase };
+}
+
+/**
+ * Determine emotion sentiment from label text for vertical positioning
+ */
+function getEmotionSentiment(label: string): 'positive' | 'neutral' | 'negative' {
+  const text = label.toLowerCase();
+  
+  // Positive emotions
+  const positiveWords = [
+    'curious', 'excited', 'delighted', 'motivated', 'confident', 
+    'proud', 'hopeful', 'happy', 'satisfied', 'relieved', 'grateful',
+    'pleased', 'enthusiastic',
+    '😊', '😃', '😍', '💪', '🌟', '🎯', '✨', '🙌', '😅'
+  ];
+  
+  // Negative emotions  
+  const negativeWords = [
+    'frustrated', 'anxious', 'angry', 'disappointed', 'confused',
+    'overwhelmed', 'skeptical', 'worried', 'stressed', 'annoyed',
+    'nervous', 'sad',
+    '😟', '😠', '😞', '😰', '😩', '😬', '🤬'
+  ];
+  
+  // Neutral emotions
+  const neutralWords = [
+    'uncertain', 'impatient', 'thinking', 'considering', 'waiting',
+    '🤔', '😐', '🤷'
+  ];
+  
+  // Check for matches
+  for (const word of positiveWords) {
+    if (text.includes(word)) return 'positive';
+  }
+  
+  for (const word of negativeWords) {
+    if (text.includes(word)) return 'negative';
+  }
+  
+  for (const word of neutralWords) {
+    if (text.includes(word)) return 'neutral';
+  }
+  
+  // Default to neutral if unknown
+  return 'neutral';
+}
+
+/**
+ * Get line of separation name based on section
+ */
+function getLineOfSeparationName(sectionName: string): string {
+  const upper = sectionName.toUpperCase();
+  if (upper.includes('FRONTSTAGE')) return '━━━ LINE OF INTERACTION ━━━';
+  if (upper.includes('BACKSTAGE')) return '━━━ LINE OF VISIBILITY ━━━';
+  if (upper.includes('PROCESS') || upper.includes('SUPPORT')) return '━━━ LINE OF INTERNAL INTERACTION ━━━';
+  return '';
+}
+
+/**
+ * Get section color based on section name
+ */
+function getSectionColor(sectionName: string): { r: number; g: number; b: number } {
+  const upper = sectionName.toUpperCase();
+  
+  const colorMap: { [key: string]: { r: number; g: number; b: number } } = {
+    // Service Blueprint sections
+    'PHASES': { r: 0.97, g: 0.97, b: 0.97 },        // Very light gray
+    'PHASE': { r: 0.97, g: 0.97, b: 0.97 },
+    'TOUCHPOINTS': { r: 0.95, g: 0.93, b: 0.98 },   // Very light purple
+    'TOUCHPOINT': { r: 0.95, g: 0.93, b: 0.98 },
+    'CUSTOMER': { r: 0.93, g: 0.95, b: 0.98 },      // Very light blue
+    'FRONTSTAGE': { r: 0.93, g: 0.98, b: 0.95 },    // Very light green
+    'BACKSTAGE': { r: 0.98, g: 0.96, b: 0.93 },     // Very light yellow
+    'PROCESS': { r: 0.98, g: 0.95, b: 0.95 },       // Very light red
+    'SUPPORT': { r: 0.98, g: 0.95, b: 0.95 },
+    // Customer Journey Map / Experience Map sections
+    'ACTIONS': { r: 0.93, g: 0.95, b: 0.98 },       // Very light blue
+    'THOUGHTS': { r: 0.98, g: 0.96, b: 0.98 },      // Very light pink
+    'EMOTIONS': { r: 0.98, g: 0.98, b: 0.93 },      // Very light yellow-green
+    'CHANNELS': { r: 0.95, g: 0.98, b: 0.96 }       // Very light mint
+  };
+  
+  // Check for matches
+  for (const [key, color] of Object.entries(colorMap)) {
+    if (upper.includes(key)) return color;
+  }
+  
+  return { r: 0.96, g: 0.96, b: 0.96 }; // Default very light gray
+}
+
+/**
+ * Create a matrix/swimlane diagram (Customer Journey or Service Blueprint)
+ */
+async function createMatrixDiagram(
+  matrixData: { type: string; data: any },
+  nodes: Map<string, ShapeWithTextNode>,
+  connectors: ConnectorNode[],
+  templateName?: string
+): Promise<void> {
+  // Get styles for this diagram type
+  const diagramType = matrixData.type || 'customer-journey';
+  const styles = getStylesForDiagramType(diagramType);
+  console.log(`🎨 Using ${diagramType} styles`);
+  
+  const COLUMN_WIDTH = 300;
+  const ROW_HEIGHT = 150;
+  const HEADER_HEIGHT = 80;
+  const LABEL_WIDTH = 200;
+  const PADDING = 20;
+  
+  // Calculate starting position
+  let startX = 0;
+  let startY = 0;
+  
+  const existingNodes = figma.currentPage.children.filter(
+    node => node.type === 'SHAPE_WITH_TEXT' || node.type === 'TEXT'
+  );
+  
+  if (existingNodes.length > 0) {
+    const maxX = Math.max(...existingNodes.map(node => node.x + node.width));
+    startX = maxX + 600;
+  }
+  
+  // Support both 'stages' (old format) and 'phases' (AI response format)
+  const stages = matrixData.data.stages || matrixData.data.phases || [];
+  const numColumns = stages.length;
+  
+  if (matrixData.type === 'customer-journey' || matrixData.type === 'experience-map') {
+    // Customer Journey Map: Rows = Actions, Touchpoints, Thoughts, Emotions, Pain Points, Opportunities
+    const rows = ['Actions', 'Touchpoints', 'Thoughts', 'Emotions', 'Pain Points', 'Opportunities'];
+    
+    // Create column headers (stage names)
+    stages.forEach((stage: any, colIndex: number) => {
+      const x = startX + LABEL_WIDTH + colIndex * COLUMN_WIDTH + PADDING;
+      const y = startY + PADDING;
+      const header = createShape('SQUARE', x, y, stage.name, styles.phase.fill);
+      applyNodeStyle(header, styles.phase);
+      header.resize(COLUMN_WIDTH - PADDING, HEADER_HEIGHT);
+      nodes.set(`header-${colIndex}`, header);
+    });
+    
+    // Create row labels and cells
+    rows.forEach((rowLabel, rowIndex) => {
+      const rowY = startY + HEADER_HEIGHT + PADDING + rowIndex * ROW_HEIGHT + PADDING;
+      
+      // Row label
+      const label = createShape('SQUARE', startX + PADDING, rowY, rowLabel, styles.sectionBackground);
+      label.resize(LABEL_WIDTH - PADDING, ROW_HEIGHT - PADDING);
+      nodes.set(`label-${rowIndex}`, label);
+      
+      // Cells for each stage
+      stages.forEach((stage: any, colIndex: number) => {
+        const x = startX + LABEL_WIDTH + colIndex * COLUMN_WIDTH + PADDING;
+        const y = rowY;
+        
+        let content = '';
+        let nodeStyle = styles.process; // Default style
+        
+        switch (rowLabel) {
+          case 'Actions':
+            content = Array.isArray(stage.actions) ? stage.actions.join('\n') : '';
+            nodeStyle = styles.action;
+            break;
+          case 'Touchpoints':
+            content = Array.isArray(stage.touchpoints) ? stage.touchpoints.join('\n') : '';
+            nodeStyle = styles.touchpoint;
+            break;
+          case 'Thoughts':
+            content = Array.isArray(stage.thoughts) ? stage.thoughts.join('\n') : '';
+            nodeStyle = styles.process;
+            break;
+          case 'Emotions':
+            content = stage.emotions || '';
+            // Detect emotion sentiment
+            const emotionLower = content.toLowerCase();
+            if (emotionLower.includes('happy') || emotionLower.includes('excited') || emotionLower.includes('satisfied')) {
+              nodeStyle = styles.emotionPositive;
+            } else if (emotionLower.includes('frustrated') || emotionLower.includes('angry') || emotionLower.includes('confused')) {
+              nodeStyle = styles.emotionNegative;
+            } else {
+              nodeStyle = styles.emotionNeutral;
+            }
+            break;
+          case 'Pain Points':
+            content = Array.isArray(stage.painPoints) ? stage.painPoints.join('\n') : '';
+            nodeStyle = styles.emotionNegative;
+            break;
+          case 'Opportunities':
+            content = Array.isArray(stage.opportunities) ? stage.opportunities.join('\n') : '';
+            nodeStyle = styles.emotionPositive;
+            break;
+        }
+        
+        if (content) {
+          const cell = createShape('SQUARE', x, y, content, nodeStyle.fill);
+          applyNodeStyle(cell, nodeStyle);
+          cell.resize(COLUMN_WIDTH - PADDING, ROW_HEIGHT - PADDING);
+          nodes.set(`cell-${rowIndex}-${colIndex}`, cell);
+        }
+      });
+    });
+    
+  } else if (matrixData.type === 'service-blueprint') {
+    // Service Blueprint: Rows = Customer Actions, Frontstage, Backstage, Support, Evidence
+    const rows = ['Customer Actions', 'Frontstage', 'Backstage', 'Support', 'Evidence'];
+    
+    // Create column headers
+    stages.forEach((stage: any, colIndex: number) => {
+      const x = startX + LABEL_WIDTH + colIndex * COLUMN_WIDTH + PADDING;
+      const y = startY + PADDING;
+      const header = createShape('SQUARE', x, y, stage.name, styles.phase.fill);
+      applyNodeStyle(header, styles.phase);
+      header.resize(COLUMN_WIDTH - PADDING, HEADER_HEIGHT);
+      nodes.set(`header-${colIndex}`, header);
+    });
+    
+    // Create row labels and cells
+    rows.forEach((rowLabel, rowIndex) => {
+      const rowY = startY + HEADER_HEIGHT + PADDING + rowIndex * ROW_HEIGHT + PADDING;
+      
+      // Row label
+      const label = createShape('SQUARE', startX + PADDING, rowY, rowLabel, styles.sectionBackground);
+      label.resize(LABEL_WIDTH - PADDING, ROW_HEIGHT - PADDING);
+      nodes.set(`label-${rowIndex}`, label);
+      
+      // Cells for each stage
+      stages.forEach((stage: any, colIndex: number) => {
+        const x = startX + LABEL_WIDTH + colIndex * COLUMN_WIDTH + PADDING;
+        const y = rowY;
+        
+        let content = '';
+        let nodeStyle = styles.process; // Default style
+        
+        switch (rowLabel) {
+          case 'Customer Actions':
+            content = Array.isArray(stage.customerActions) ? stage.customerActions.join('\n') : '';
+            nodeStyle = styles.customerAction;
+            break;
+          case 'Frontstage':
+            content = Array.isArray(stage.frontstage) ? stage.frontstage.join('\n') : '';
+            nodeStyle = styles.frontstage;
+            break;
+          case 'Backstage':
+            content = Array.isArray(stage.backstage) ? stage.backstage.join('\n') : '';
+            nodeStyle = styles.backstage;
+            break;
+          case 'Support':
+            content = Array.isArray(stage.support) ? stage.support.join('\n') : '';
+            nodeStyle = styles.support;
+            break;
+          case 'Evidence':
+            content = Array.isArray(stage.evidence) ? stage.evidence.join('\n') : '';
+            nodeStyle = styles.touchpoint;
+            break;
+        }
+        
+        if (content) {
+          const cell = createShape('SQUARE', x, y, content, nodeStyle.fill);
+          applyNodeStyle(cell, nodeStyle);
+          cell.resize(COLUMN_WIDTH - PADDING, ROW_HEIGHT - PADDING);
+          nodes.set(`cell-${rowIndex}-${colIndex}`, cell);
+        }
+      });
+    });
+  }
+  
+  console.log(`[MATRIX] Created ${nodes.size} cells in ${numColumns} columns`);
+}
+
+/**
+ * Create a flowchart from flow array
+ * Layout: vertical main flow, horizontal branches
+ */
+async function createFlowchartDiagram(
+  flow: any[],
+  nodes: Map<string, ShapeWithTextNode>,
+  connectors: ConnectorNode[],
+  templateName?: string,
+  diagramType?: string,
+  layoutDirection?: string
+): Promise<void> {
+  // Get styles for this diagram type (default to user-flow for flowcharts)
+  const styles = getStylesForDiagramType(diagramType || 'user-flow');
+  console.log(`🎨 Using ${diagramType || 'user-flow'} styles for flowchart`);
+  
+  // Determine layout direction (default to horizontal for better readability)
+  const isVertical = layoutDirection === 'vertical';
+  const isHorizontal = layoutDirection === 'horizontal' || !layoutDirection;
+  console.log(`🎨 Layout direction: ${isVertical ? 'VERTICAL' : 'HORIZONTAL'}${layoutDirection ? '' : ' (default)'}`);
+  
+  const nodePositions = new Map<string, { x: number; y: number; level: number }>();
+  const VERTICAL_SPACING = 250;
+  const HORIZONTAL_SPACING = 450;
+  const DIAGRAM_SPACING = 600;
+  
+  // Calculate starting position
+  let startX = 0;
+  let startY = 0;
+  
+  const existingNodes = figma.currentPage.children.filter(
+    node => node.type === 'SHAPE_WITH_TEXT' || node.type === 'CONNECTOR' || node.type === 'SECTION' || node.type === 'TEXT'
+  );
+  
+  if (existingNodes.length > 0) {
+    const maxX = Math.max(...existingNodes.map(node => node.x + node.width));
+    startX = maxX + DIAGRAM_SPACING;
+  }
+  
+  // Build adjacency map for flow structure
+  const flowMap = new Map<string, any>();
+  flow.forEach(step => {
+    if (step.id) flowMap.set(step.id, step);
+  });
+  
+  // Find start node (type=start or first node)
+  const startNode = flow.find(s => s.type === 'start') || flow[0];
+  if (!startNode) return;
+  
+  // First pass: Calculate levels for all nodes using BFS
+  const nodeLevels = new Map<string, number>();
+  const levelAssignmentQueue: Array<{ id: string; level: number }> = [];
+  const levelVisited = new Set<string>();
+  
+  levelAssignmentQueue.push({ id: startNode.id, level: 0 });
+  
+  while (levelAssignmentQueue.length > 0) {
+    const current = levelAssignmentQueue.shift()!;
+    if (levelVisited.has(current.id)) continue;
+    levelVisited.add(current.id);
+    
+    nodeLevels.set(current.id, current.level);
+    
+    const step = flowMap.get(current.id);
+    if (!step || !step.next) continue;
+    
+    let nextItems: string[] = [];
+    if (typeof step.next === 'string') {
+      nextItems = [step.next];
+    } else if (Array.isArray(step.next)) {
+      nextItems = step.next;
+    } else if (typeof step.next === 'object') {
+      nextItems = Object.values(step.next) as string[];
+    }
+    
+    nextItems.forEach(nextId => {
+      if (!levelVisited.has(nextId)) {
+        levelAssignmentQueue.push({ id: nextId, level: current.level + 1 });
+      }
+    });
+  }
+  
+  // Second pass: Group nodes by level and assign branch indices
+  const nodesByLevel = new Map<number, string[]>();
+  nodeLevels.forEach((level, nodeId) => {
+    if (!nodesByLevel.has(level)) {
+      nodesByLevel.set(level, []);
+    }
+    nodesByLevel.get(level)!.push(nodeId);
+  });
+  
+  // Assign branch indices to avoid overlaps
+  const nodeBranchIndices = new Map<string, number>();
+  nodesByLevel.forEach((nodeIds, level) => {
+    nodeIds.forEach((nodeId, index) => {
+      nodeBranchIndices.set(nodeId, index);
+    });
+  });
+  
+  // Third pass: Create shapes at calculated positions
+  const visited = new Set<string>();
+  const renderQueue: string[] = [startNode.id];
+  
+  while (renderQueue.length > 0) {
+    const currentId = renderQueue.shift()!;
+    if (visited.has(currentId)) continue;
+    visited.add(currentId);
+    
+    const step = flowMap.get(currentId);
+    if (!step) continue;
+    
+    const level = nodeLevels.get(currentId) || 0;
+    const branchIndex = nodeBranchIndices.get(currentId) || 0;
+    
+    // Calculate position based on layout direction
+    let finalX: number;
+    let finalY: number;
+    
+    if (isHorizontal) {
+      // Horizontal: X advances by level, Y varies by branch
+      finalX = startX + level * HORIZONTAL_SPACING;
+      finalY = startY + branchIndex * VERTICAL_SPACING;
+    } else {
+      // Vertical: Y advances by level, X varies by branch  
+      finalX = startX + branchIndex * HORIZONTAL_SPACING;
+      finalY = startY + level * VERTICAL_SPACING;
+    }
+    
+    console.log(`[Layout] Node ${step.id} at level ${level}, branch ${branchIndex}, position (${finalX}, ${finalY})`);
+    
+    // Clean label
+    let cleanLabel = step.label || step.id;
+    if (cleanLabel.match(/^\[.*\]: \{\.\.\.}$/)) continue;
+    if (cleanLabel.endsWith('[]')) cleanLabel = cleanLabel.replace('[]', '');
+    if (cleanLabel.match(/^step:\s/)) cleanLabel = cleanLabel.replace(/^step:\s*/, '');
+    if (cleanLabel.match(/^description:\s/)) cleanLabel = cleanLabel.replace(/^description:\s*/, '');
+    if (cleanLabel.match(/^\[\d+\]:\s/)) cleanLabel = cleanLabel.replace(/^\[\d+\]:\s*/, '');
+    if (cleanLabel === 'null' || cleanLabel.trim() === '' || cleanLabel === '{}') continue;
+    
+    // Determine shape type and apply appropriate style
+    let shapeType: 'SQUARE' | 'DIAMOND' | 'ROUNDED_RECTANGLE';
+    let nodeStyle;
+    
+    switch (step.type) {
+      case 'start':
+        shapeType = 'ROUNDED_RECTANGLE';
+        nodeStyle = styles.start;
+        break;
+      case 'end':
+        shapeType = 'ROUNDED_RECTANGLE';
+        nodeStyle = styles.end;
+        break;
+      case 'decision':
+        shapeType = 'DIAMOND';
+        nodeStyle = styles.decision;
+        break;
+      case 'process':
+      default:
+        shapeType = 'SQUARE';
+        nodeStyle = styles.process;
+        break;
+    }
+    
+    // Create shape with styled appearance
+    const shape = figma.createShapeWithText();
+    shape.shapeType = shapeType;
+    shape.x = finalX;
+    shape.y = finalY;
+    
+    // Calculate size based on text content and shape type
+    const charCount = cleanLabel.length;
+    let nodeWidth = 300;
+    let nodeHeight = 100;
+    
+    // For diamonds, maintain 1:1 aspect ratio
+    if (shapeType === 'DIAMOND') {
+      const estimatedSize = Math.max(150, Math.min(400, charCount * 7 + 60));
+      nodeWidth = estimatedSize;
+      nodeHeight = estimatedSize;
+    } else if (charCount > 40) {
+      // Allow expansion for long text in other shapes
+      nodeWidth = Math.min(500, 300 + (charCount - 40) * 3);
+    }
+    
+    shape.resize(nodeWidth, nodeHeight);
+    shape.text.characters = cleanLabel;
+    
+    // Apply the style
+    applyNodeStyle(shape, nodeStyle);
+    
+    shape.name = `${step.id}::${step.type}::${cleanLabel}`;
+    
+    nodes.set(step.id, shape);
+    nodePositions.set(step.id, { x: finalX, y: finalY, level: level });
+    
+    // Add next nodes to render queue
+    if (step.next) {
+      let nextItems: string[] = [];
+      
+      if (typeof step.next === 'string') {
+        nextItems = [step.next];
+      } else if (Array.isArray(step.next)) {
+        nextItems = step.next;
+      } else if (typeof step.next === 'object') {
+        nextItems = Object.values(step.next) as string[];
+      }
+      
+      nextItems.forEach((nextId: string) => {
+        if (!visited.has(nextId)) {
+          renderQueue.push(nextId);
+        }
+      });
+    }
+  }
+  
+  // Create connectors
+  for (const step of flow) {
+    const fromNode = nodes.get(step.id);
+    if (!fromNode || !step.next) continue;
+    
+    if (typeof step.next === 'string') {
+      const toNode = nodes.get(step.next);
+      if (toNode) createConnector(fromNode, toNode, connectors);
+    } else if (Array.isArray(step.next)) {
+      step.next.forEach((nextId: string) => {
+        const toNode = nodes.get(nextId);
+        if (toNode) createConnector(fromNode, toNode, connectors);
+      });
+    } else if (typeof step.next === 'object') {
+      Object.entries(step.next).forEach(([label, nextId]) => {
+        const toNode = nodes.get(nextId as string);
+        if (toNode) createConnector(fromNode, toNode, connectors, label);
+      });
+    }
+  }
+  
+  console.log(`[DIAGRAM] Created ${nodes.size} nodes and ${connectors.length} connectors`);
+}
+
+/**
+ * Create generic diagram from any JSON structure
+ */
+async function createGenericDiagram(
+  data: any,
+  nodes: Map<string, ShapeWithTextNode>,
+  connectors: ConnectorNode[],
+  templateName?: string
+): Promise<void> {
+  const allNodes: SceneNode[] = [];
+  await createNodesFromData(data, 0, 0, allNodes, connectors, null);
+  
+  // Add to map
+  allNodes.forEach((node, idx) => {
+    nodes.set(`node_${idx}`, node as ShapeWithTextNode);
+  });
+  
+  // Wrap everything in a parent section with the template name if provided
+  if (templateName && allNodes.length > 0) {
+    const minX = Math.min(...allNodes.map(n => n.x));
+    const minY = Math.min(...allNodes.map(n => n.y));
+    const maxX = Math.max(...allNodes.map(n => n.x + n.width));
+    const maxY = Math.max(...allNodes.map(n => n.y + n.height));
+    
+    const wrapperSection = figma.createSection();
+    wrapperSection.name = templateName;
+    wrapperSection.x = minX - 20;
+    wrapperSection.y = minY - 20;
+    wrapperSection.resizeWithoutConstraints(maxX - minX + 40, maxY - minY + 40);
+    wrapperSection.fills = [];
+    
+    // Adjust positions to be relative to wrapper section before appending
+    const offsetX = wrapperSection.x;
+    const offsetY = wrapperSection.y;
+    
+    for (const node of allNodes) {
+      node.x -= offsetX;
+      node.y -= offsetY;
+      wrapperSection.appendChild(node);
+    }
+  }
+}
+
+/**
+ * Recursively create diagram nodes from JSON data
+ * Returns the Y position after all nodes are created
+ */
+async function createNodesFromData(
+  data: any, 
+  x: number, 
+  y: number, 
+  nodes: SceneNode[],
+  connectors: ConnectorNode[],
+  previousNode: SceneNode | null
+): Promise<number> {
+  const spacing = 150;
+  const indent = 250;
+  let currentY = y;
+  let lastNode = previousNode;
+  
+  // Handle different data types
+  if (data === null || data === undefined) {
+    // Create a data node for null/undefined
+    const shape = createShape('ROUNDED_RECTANGLE', x, currentY, 'null', { r: 0.9, g: 0.9, b: 0.9 });
+    nodes.push(shape);
+    if (lastNode) createConnector(lastNode, shape, connectors);
+    return currentY + spacing;
+  }
+  
+  if (typeof data === 'object') {
+    if (Array.isArray(data)) {
+      // Arrays - create parallelogram for each item
+      for (let i = 0; i < data.length; i++) {
+        const itemValue = data[i];
+        
+        // Skip placeholder objects like "[0]: {...}"
+        if (typeof itemValue === 'object' && itemValue !== null) {
+          // Don't create a placeholder node, just recurse into the object
+          currentY = await createNodesFromData(itemValue, x + indent, currentY, nodes, connectors, lastNode);
+          // Update lastNode to the last created node
+          if (nodes.length > 0) {
+            lastNode = nodes[nodes.length - 1];
+          }
+          continue;
+        }
+        
+        // For primitive values, show them without the [index] prefix
+        const displayText = String(itemValue).substring(0, 40);
+        
+        const shape = createShape('PARALLELOGRAM_RIGHT', x, currentY, displayText, { r: 0.8, g: 0.9, b: 1 });
+        nodes.push(shape);
+        
+        if (lastNode) createConnector(lastNode, shape, connectors);
+        lastNode = shape;
+        currentY += spacing;
+        
+        // Recursively handle nested objects in arrays
+        if (typeof itemValue === 'object' && itemValue !== null) {
+          currentY = await createNodesFromData(itemValue, x + indent, currentY - spacing + 50, nodes, connectors, shape);
+        }
+      }
+    } else {
+      // Objects - create square for container, then children
+      const keys = Object.keys(data);
+      
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        const value = data[key];
+        
+        // Determine shape type based on value type
+        let shapeType: 'SQUARE' | 'DIAMOND' | 'ROUNDED_RECTANGLE';
+        let color: { r: number; g: number; b: number };
+        let displayText: string;
+        
+        if (typeof value === 'boolean') {
+          // Decision point - DIAMOND
+          shapeType = 'DIAMOND';
+          color = { r: 1, g: 0.9, b: 0.7 }; // Yellow
+          displayText = `${key}?\n${value ? 'YES' : 'NO'}`;
+        } else if (typeof value === 'object' && value !== null) {
+          // Process/Container - SQUARE
+          shapeType = 'SQUARE';
+          color = { r: 0.7, g: 1, b: 0.8 }; // Green
+          // Clean the label - remove [] and {} suffixes
+          let cleanKey = key;
+          if (cleanKey.endsWith('[]')) cleanKey = cleanKey.replace('[]', '');
+          if (cleanKey.endsWith('{}')) cleanKey = cleanKey.replace('{}', '');
+          displayText = cleanKey;
+        } else {
+          // Data - ROUNDED_RECTANGLE
+          shapeType = 'ROUNDED_RECTANGLE';
+          color = { r: 0.9, g: 0.95, b: 1 }; // Light blue
+          const valueStr = String(value).substring(0, 40);
+          
+          // Clean the label - remove prefixes like "step:", "description:", "[0]:", etc.
+          let cleanKey = key;
+          let cleanValue = valueStr;
+          
+          // Remove common prefixes from key
+          if (cleanKey.match(/^step:\s/)) cleanKey = cleanKey.replace(/^step:\s*/, '');
+          if (cleanKey.match(/^description:\s/)) cleanKey = cleanKey.replace(/^description:\s*/, '');
+          if (cleanKey.match(/^nextStep:\s/)) cleanKey = cleanKey.replace(/^nextStep:\s*/, '');
+          if (cleanKey.match(/^\[\d+\]:\s/)) cleanKey = cleanKey.replace(/^\[\d+\]:\s*/, '');
+          
+          // If the key is just a structural marker, use only the value
+          if (cleanKey === 'step' || cleanKey === 'description' || cleanKey === 'nextStep') {
+            displayText = cleanValue;
+          } else {
+            displayText = `${cleanKey}: ${cleanValue}`;
+          }
+        }
+        
+        const shape = createShape(shapeType, x, currentY, displayText, color);
+        nodes.push(shape);
+        
+        if (lastNode) createConnector(lastNode, shape, connectors);
+        lastNode = shape;
+        currentY += spacing;
+        
+        // Recursively handle nested objects
+        if (typeof value === 'object' && value !== null) {
+          currentY = await createNodesFromData(value, x + indent, currentY - spacing + 50, nodes, connectors, shape);
+        }
+      }
+    }
+  } else {
+    // Primitive value - ROUNDED_RECTANGLE
+    const displayText = String(data).substring(0, 50);
+    const shape = createShape('ROUNDED_RECTANGLE', x, currentY, displayText, { r: 0.9, g: 0.95, b: 1 });
+    nodes.push(shape);
+    
+    if (lastNode) createConnector(lastNode, shape, connectors);
+    currentY += spacing;
+  }
+  
+  return currentY;
+}
+
+/**
+ * Helper function to create a shape with text
+ */
+function createShape(
+  shapeType: 'SQUARE' | 'DIAMOND' | 'PARALLELOGRAM_RIGHT' | 'ROUNDED_RECTANGLE',
+  x: number,
+  y: number,
+  text: string,
+  color: { r: number; g: number; b: number }
+): ShapeWithTextNode {
+  const shape = figma.createShapeWithText();
+  shape.shapeType = shapeType;
+  shape.x = x;
+  shape.y = y;
+  
+  // Set initial size
+  const baseHeight = shapeType === 'DIAMOND' ? 120 : 100;
+  shape.resize(250, baseHeight);
+  
+  // Set text content
+  shape.text.characters = text;
+  
+  // Configure text
+  shape.text.fontSize = 14;
+  
+  // Calculate required size based on text length
+  const charCount = text.length;
+  const minWidth = 200;
+  const minHeight = baseHeight;
+  
+  // Estimate width based on character count (roughly 7px per char at 14pt)
+  let estimatedWidth = Math.max(minWidth, Math.min(500, charCount * 7 + 40));
+  
+  // Estimate height based on text wrapping
+  const charsPerLine = Math.floor(estimatedWidth / 7);
+  const estimatedLines = Math.ceil(charCount / charsPerLine);
+  let estimatedHeight = Math.max(minHeight, estimatedLines * 20 + 40);
+  
+  // For diamonds, maintain 1:1 aspect ratio (width = height)
+  // Use the larger of the two dimensions to ensure text fits
+  if (shapeType === 'DIAMOND') {
+    const maxDimension = Math.max(estimatedWidth, estimatedHeight);
+    estimatedWidth = maxDimension;
+    estimatedHeight = maxDimension;
+  }
+  
+  // Resize to fit text
+  shape.resize(estimatedWidth, estimatedHeight);
+  
+  // Set fills and strokes
+  shape.fills = [{ type: 'SOLID', color }];
+  shape.strokes = [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5 } }];
+  shape.strokeWeight = 2;
+  
+  return shape;
+}
+
+/**
+ * Create a connector between two nodes
+ */
+function createConnector(
+  startNode: SceneNode,
+  endNode: SceneNode,
+  connectors: ConnectorNode[],
+  label?: string
+): void {
+  const connector = figma.createConnector();
+  
+  connector.connectorStart = {
+    endpointNodeId: startNode.id,
+    magnet: 'AUTO'
+  };
+  
+  connector.connectorEnd = {
+    endpointNodeId: endNode.id,
+    magnet: 'AUTO'
+  };
+  
+  // Use bent (elbow) connector style
+  connector.connectorLineType = 'ELBOWED';
+  
+  // Style the connector
+  connector.strokes = [{ type: 'SOLID', color: { r: 0.3, g: 0.3, b: 0.3 } }];
+  connector.strokeWeight = 2;
+  
+  // Store label in connector name for export
+  if (label) {
+    connector.name = `connector::${label}`;
+  }
+  
+  // TODO: Add label text to connector if provided
+  // FigJam connectors don't support text directly, would need separate text node
+  
+  connectors.push(connector);
+}
+
+async function handleExportDiagram(format: string, options: any): Promise<void> {
+  console.log('Exporting diagram as', format);
+  
+  const selection = figma.currentPage.selection;
+  
+  if (selection.length === 0) {
+    figma.ui.postMessage({
+      type: 'error',
+      message: 'Please select nodes to export'
+    });
+    return;
+  }
+  
+  try {
+    // Extract diagram data from selected nodes
+    const flowData: any[] = [];
+    const shapeNodes = selection.filter(node => node.type === 'SHAPE_WITH_TEXT') as ShapeWithTextNode[];
+    const connectorNodes = selection.filter(node => node.type === 'CONNECTOR') as ConnectorNode[];
+    
+    console.log(`Found ${shapeNodes.length} shapes and ${connectorNodes.length} connectors`);
+    
+    // Check if we need to export styles
+    const includeStyles = format === 'json-styled';
+    
+    // Build a map of FigJam node ID to flow item data
+    const nodeIdToFlowId = new Map<string, string>();
+    const flowItems = new Map<string, any>();
+    
+    // First pass: Extract all shape data from node names
+    shapeNodes.forEach((shape) => {
+      // Check if node name has our metadata format: "id::type::label"
+      const nameParts = shape.name.split('::');
+      
+      console.log(`Node name: "${shape.name}", parts: ${nameParts.length}`);
+      
+      let id: string;
+      let type: string;
+      let label: string;
+      
+      if (nameParts.length === 3) {
+        // We have stored metadata
+        [id, type, label] = nameParts;
+        console.log(`✅ Found metadata: id="${id}", type="${type}", label="${label}"`);
+      } else {
+        // Fallback: extract from shape properties
+        id = shape.name || shape.text?.characters || `node_${shape.id}`;
+        label = shape.text?.characters || 'Unlabeled';
+        
+        console.log(`⚠️ No metadata, using fallback: id="${id}", label="${label}"`);
+        
+        // Determine type based on shape
+        if (shape.shapeType === 'ROUNDED_RECTANGLE') {
+          type = 'start'; // Will refine based on context
+        } else if (shape.shapeType === 'DIAMOND') {
+          type = 'decision';
+        } else {
+          type = 'process';
+        }
+      }
+      
+      nodeIdToFlowId.set(shape.id, id);
+      
+      const itemData: any = {
+        id,
+        label,
+        type,
+        next: null // Will be filled in next pass
+      };
+      
+      // Add style information if requested
+      if (includeStyles) {
+        itemData.style = {
+          position: {
+            x: shape.x,
+            y: shape.y
+          },
+          size: {
+            width: shape.width,
+            height: shape.height
+          },
+          shapeType: typeof shape.shapeType === 'symbol' ? 'SQUARE' : shape.shapeType,
+          fills: shape.fills && Array.isArray(shape.fills) ? shape.fills.map((fill: any) => {
+            if (fill.type === 'SOLID' && fill.color) {
+              return {
+                type: 'SOLID',
+                color: {
+                  r: fill.color.r,
+                  g: fill.color.g,
+                  b: fill.color.b
+                },
+                opacity: fill.opacity ?? 1
+              };
+            }
+            return { type: fill.type };
+          }) : [],
+          strokes: shape.strokes && Array.isArray(shape.strokes) ? shape.strokes.map((stroke: any) => {
+            if (stroke.type === 'SOLID' && stroke.color) {
+              return {
+                type: 'SOLID',
+                color: {
+                  r: stroke.color.r,
+                  g: stroke.color.g,
+                  b: stroke.color.b
+                },
+                opacity: stroke.opacity ?? 1
+              };
+            }
+            return { type: stroke.type };
+          }) : [],
+          strokeWeight: shape.strokeWeight ?? 1,
+          cornerRadius: (shape as any).cornerRadius ?? 0,
+          textStyle: shape.text ? {
+            fontSize: shape.text.fontSize,
+            fontName: typeof shape.text.fontName === 'symbol' ? null : {
+              family: shape.text.fontName?.family ?? 'Inter',
+              style: shape.text.fontName?.style ?? 'Regular'
+            },
+            fills: shape.text.fills && Array.isArray(shape.text.fills) ? shape.text.fills.map((fill: any) => {
+              if (fill.type === 'SOLID' && fill.color) {
+                return {
+                  type: 'SOLID',
+                  visible: fill.visible ?? true,
+                  opacity: fill.opacity ?? 1,
+                  blendMode: fill.blendMode ?? 'NORMAL',
+                  color: {
+                    r: fill.color.r,
+                    g: fill.color.g,
+                    b: fill.color.b
+                  },
+                  boundVariables: {}
+                };
+              }
+              return { type: fill.type };
+            }) : []
+          } : null
+        };
+      }
+      
+      flowItems.set(id, itemData);
+    });
+    
+    // Build connection map: from connector labels if they exist
+    const connectionLabels = new Map<string, Map<string, string>>();
+    
+    connectorNodes.forEach(connector => {
+      const connectorStart = connector.connectorStart;
+      const connectorEnd = connector.connectorEnd;
+      
+      let startNodeId: string | undefined;
+      let endNodeId: string | undefined;
+      
+      // Extract endpoint node IDs
+      if (connectorStart && 'endpointNodeId' in connectorStart) {
+        startNodeId = connectorStart.endpointNodeId;
+      }
+      if (connectorEnd && 'endpointNodeId' in connectorEnd) {
+        endNodeId = connectorEnd.endpointNodeId;
+      }
+      
+      if (startNodeId && endNodeId) {
+        // Check if connector has a label stored in its name
+        const label = connector.name?.startsWith('connector::') 
+          ? connector.name.substring('connector::'.length) 
+          : null;
+        
+        if (label) {
+          // Store labeled connection
+          if (!connectionLabels.has(startNodeId)) {
+            connectionLabels.set(startNodeId, new Map());
+          }
+          const fromFlowId = nodeIdToFlowId.get(startNodeId);
+          const toFlowId = nodeIdToFlowId.get(endNodeId);
+          if (fromFlowId && toFlowId) {
+            connectionLabels.get(startNodeId)!.set(label, toFlowId);
+          }
+        }
+      }
+    });
+    
+    // Second pass: Map connections
+    connectorNodes.forEach(connector => {
+      const connectorStart = connector.connectorStart;
+      const connectorEnd = connector.connectorEnd;
+      
+      let startNodeId: string | undefined;
+      let endNodeId: string | undefined;
+      
+      if (connectorStart && 'endpointNodeId' in connectorStart) {
+        startNodeId = connectorStart.endpointNodeId;
+      }
+      if (connectorEnd && 'endpointNodeId' in connectorEnd) {
+        endNodeId = connectorEnd.endpointNodeId;
+      }
+      
+      if (startNodeId && endNodeId) {
+        const fromFlowId = nodeIdToFlowId.get(startNodeId);
+        const toFlowId = nodeIdToFlowId.get(endNodeId);
+        
+        if (fromFlowId && toFlowId) {
+          const fromItem = flowItems.get(fromFlowId);
+          
+          if (fromItem) {
+            // Check if this is a labeled connection (decision branch)
+            const hasLabels = connectionLabels.has(startNodeId);
+            
+            if (!hasLabels) {
+              // Simple connection
+              if (!fromItem.next) {
+                fromItem.next = toFlowId;
+              } else if (typeof fromItem.next === 'string') {
+                // Convert to array for multiple connections
+                fromItem.next = [fromItem.next, toFlowId];
+              } else if (Array.isArray(fromItem.next)) {
+                if (!fromItem.next.includes(toFlowId)) {
+                  fromItem.next.push(toFlowId);
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    
+    // Third pass: Replace arrays with labeled objects where we have labels
+    connectionLabels.forEach((labelMap, startNodeId) => {
+      const fromFlowId = nodeIdToFlowId.get(startNodeId);
+      if (fromFlowId) {
+        const fromItem = flowItems.get(fromFlowId);
+        if (fromItem && labelMap.size > 0) {
+          // Convert to labeled object
+          const labeledNext: any = {};
+          labelMap.forEach((toId, label) => {
+            labeledNext[label] = toId;
+          });
+          fromItem.next = labeledNext;
+        }
+      }
+    });
+    
+    // Convert map to array
+    flowItems.forEach(item => {
+      flowData.push(item);
+    });
+    
+    // Export connector styles if requested
+    const connectorStyles: any[] = [];
+    if (includeStyles) {
+      connectorNodes.forEach(connector => {
+        const connectorStart = connector.connectorStart;
+        const connectorEnd = connector.connectorEnd;
+        
+        let startNodeId: string | undefined;
+        let endNodeId: string | undefined;
+        
+        if (connectorStart && 'endpointNodeId' in connectorStart) {
+          startNodeId = connectorStart.endpointNodeId;
+        }
+        if (connectorEnd && 'endpointNodeId' in connectorEnd) {
+          endNodeId = connectorEnd.endpointNodeId;
+        }
+        
+        if (startNodeId && endNodeId) {
+          const fromFlowId = nodeIdToFlowId.get(startNodeId);
+          const toFlowId = nodeIdToFlowId.get(endNodeId);
+          
+          if (fromFlowId && toFlowId) {
+            connectorStyles.push({
+              from: fromFlowId,
+              to: toFlowId,
+              style: {
+                strokes: connector.strokes && Array.isArray(connector.strokes) ? connector.strokes.map((stroke: any) => {
+                  if (stroke.type === 'SOLID') {
+                    return {
+                      type: 'SOLID',
+                      color: {
+                        r: stroke.color.r,
+                        g: stroke.color.g,
+                        b: stroke.color.b
+                      },
+                      opacity: stroke.opacity
+                    };
+                  }
+                  return { type: stroke.type };
+                }) : [],
+                strokeWeight: connector.strokeWeight,
+                label: connector.name?.startsWith('connector::') 
+                  ? connector.name.substring('connector::'.length) 
+                  : null
+              }
+            });
+          }
+        }
+      });
+    }
+    
+    const exportData: any = {
+      flow: flowData,
+      metadata: {
+        exportedAt: new Date().toISOString(),
+        nodeCount: shapeNodes.length,
+        connectionCount: connectorNodes.length,
+        format: format
+      }
+    };
+    
+    // Add connector styles if they were exported
+    if (includeStyles && connectorStyles.length > 0) {
+      exportData.connectors = connectorStyles;
+    }
+    
+    console.log('Exported diagram data:', JSON.stringify(exportData, null, 2));
+    
+    figma.ui.postMessage({
+      type: 'export-ready',
+      format,
+      data: exportData
+    });
+    
+  } catch (error: any) {
+    console.error('Export error:', error);
+    figma.ui.postMessage({
+      type: 'error',
+      message: `Export failed: ${error.message}`
+    });
+  }
+}
+
+async function handleSaveTemplate(template: any): Promise<void> {
+  // TODO: Save template to storage
+  // Will implement in Week 2 Day 3-4
+  console.log('Saving template:', template.name);
+  
+  figma.ui.postMessage({
+    type: 'template-saved',
+    templateId: template.id
+  });
+}
+
+// ============================================================================
+// AI Integration Handler Functions
+// ============================================================================
+
+/**
+ * Handle AI file parsing
+ */
+async function handleAIParseFile(fileName: string, fileData: number[]): Promise<void> {
+  debugLog('AI: Parsing file: ' + fileName);
+  
+  try {
+    // Convert array back to Uint8Array
+    const uint8Array = new Uint8Array(fileData);
+    
+    figma.ui.postMessage({ type: 'progress-detail', detail: 'Reading document...' });
+    
+    // Create file-like object (File API not available in FigJam sandbox)
+    const blob = new Blob([uint8Array]);
+    const fileObj = {
+      ...blob,
+      name: fileName,
+      size: blob.size,
+      type: blob.type,
+      arrayBuffer: () => blob.arrayBuffer(),
+      text: () => blob.text(),
+      slice: (start?: number, end?: number) => blob.slice(start, end)
+    } as File;
+    
+    // Parse document
+    figma.ui.postMessage({ type: 'progress-detail', detail: 'Parsing document content...' });
+    const parserService = new DocumentParserService();
+    const parsedDoc = await parserService.parseFile(fileObj);
+    
+    debugLog(`AI: Parsed ${parsedDoc.type} file, content length: ${parsedDoc.content.length}`);
+    debugLog('AI: First 500 chars:', parsedDoc.content.substring(0, 500));
+    
+    // Load AI config
+    figma.ui.postMessage({ type: 'progress-detail', detail: 'Loading AI configuration...' });
+    const configLoader = new ConfigLoaderService();
+    const appConfig = await configLoader.loadConfig();
+    
+    // Initialize appropriate AI service based on provider
+    let aiService: any;
+    if (appConfig.provider === 'gemini' && appConfig.gemini) {
+      const { GeminiAIService } = await import('./services/GeminiAIService');
+      aiService = new GeminiAIService(appConfig.gemini, debugLog);
+      debugLog('AI: Using Gemini API');
+      figma.ui.postMessage({ type: 'progress-detail', detail: 'Connecting to Gemini AI...' });
+    } else if (appConfig.provider === 'qwen' && appConfig.qwen) {
+      aiService = new QwenAIService(appConfig.qwen);
+      debugLog('AI: Using Qwen API');
+      figma.ui.postMessage({ type: 'progress-detail', detail: 'Connecting to Qwen AI...' });
+    } else {
+      throw new Error(`No valid AI provider configured. Current provider: ${appConfig.provider}`);
+    }
+    
+    // Analyze document to detect diagrams
+    figma.ui.postMessage({ type: 'progress-detail', detail: `Analyzing ${Math.round(parsedDoc.content.length / 1000)}KB of content...` });
+    const detections = await aiService.analyzeDocument(parsedDoc.content);
+    
+    debugLog(`AI: Detected ${detections.length} diagrams`, detections);
+    
+    // Send results back to UI
+    figma.ui.postMessage({
+      type: 'ai-diagrams-detected',
+      success: true,
+      diagrams: detections,
+      documentContent: parsedDoc.content,
+      content: parsedDoc.content
+    });
+    
+  } catch (error: any) {
+    console.error('AI file parsing error:', error);
+    figma.ui.postMessage({
+      type: 'error',
+      message: `Failed to parse document: ${error.message}`
+    });
+  }
+}
+
+/**
+ * Get AI prompt template for diagram type
+ */
+async function handleAIGetPrompt(diagramType: string): Promise<void> {
+  console.log('AI: Getting prompt for diagram type:', diagramType);
+  
+  try {
+    // Load config and create service
+    const configLoader = new ConfigLoaderService();
+    const appConfig = await configLoader.loadConfig();
+    
+    // Initialize appropriate AI service
+    let aiService: any;
+    if (appConfig.provider === 'gemini' && appConfig.gemini) {
+      const { GeminiAIService } = await import('./services/GeminiAIService');
+      aiService = new GeminiAIService(appConfig.gemini);
+    } else if (appConfig.provider === 'qwen' && appConfig.qwen) {
+      aiService = new QwenAIService(appConfig.qwen);
+    } else {
+      throw new Error('No valid AI provider configured');
+    }
+    
+    // Get prompt template (Qwen has this method, Gemini uses it internally)
+    const template = aiService.getPromptTemplate ? aiService.getPromptTemplate(diagramType) : null;
+    
+    if (!template) {
+      throw new Error(`No prompt template found for type: ${diagramType}`);
+    }
+    
+    // Combine system and user prompts
+    const fullPrompt = `${template.systemPrompt}\n\n${template.userPrompt}`;
+    
+    figma.ui.postMessage({
+      type: 'ai-prompt-loaded',
+      diagramType: diagramType,
+      prompt: fullPrompt
+    });
+    
+  } catch (error: any) {
+    console.error('AI prompt loading error:', error);
+    figma.ui.postMessage({
+      type: 'error',
+      message: `Failed to load prompt: ${error.message}`
+    });
+  }
+}
+
+/**
+ * Extract diagram using AI
+ */
+async function handleAIExtractDiagram(
+  documentContent: string,
+  diagramType: string,
+  customPrompt: string,
+  diagramId: string,
+  layoutDirection?: string
+): Promise<void> {
+  console.log('🚀 AI EXTRACT: Starting diagram extraction', { 
+    type: diagramType, 
+    id: diagramId, 
+    contentLength: documentContent?.length,
+    hasCustomPrompt: !!customPrompt,
+    customPromptLength: customPrompt?.length,
+    layoutDirection: layoutDirection || 'default'
+  });
+  debugLog('AI: Extracting diagram', { type: diagramType, id: diagramId, contentLength: documentContent?.length });
+  
+  try {
+    // Load config and create service
+    console.log('📦 AI EXTRACT: Loading config...');
+    const configLoader = new ConfigLoaderService();
+    const appConfig = await configLoader.loadConfig();
+    console.log('✅ AI EXTRACT: Config loaded', { provider: appConfig.provider });
+    
+    // Initialize appropriate AI service
+    console.log('🤖 AI EXTRACT: Initializing AI service...');
+    let aiService: any;
+    if (appConfig.provider === 'gemini' && appConfig.gemini) {
+      const { GeminiAIService } = await import('./services/GeminiAIService');
+      aiService = new GeminiAIService(appConfig.gemini, debugLog);
+      console.log('✅ AI EXTRACT: Gemini service initialized');
+    } else if (appConfig.provider === 'qwen' && appConfig.qwen) {
+      aiService = new QwenAIService(appConfig.qwen);
+      console.log('✅ AI EXTRACT: Qwen service initialized');
+    } else {
+      throw new Error('No valid AI provider configured');
+    }
+    
+    // Extract diagram
+    console.log('🔄 AI EXTRACT: Calling extractDiagram on AI service...');
+    const startTime = Date.now();
+    debugLog('AI: Calling extractDiagram on AI service...');
+    const diagramData = await aiService.extractDiagram(
+      documentContent,
+      diagramType,
+      customPrompt || undefined
+    );
+    const duration = Date.now() - startTime;
+    console.log(`✅ AI EXTRACT: Successfully extracted diagram in ${duration}ms`, { type: diagramData.type });
+    
+    debugLog('AI: Successfully extracted diagram', { type: diagramData.type });
+    
+    // Send extracted data back to UI
+    console.log('📤 AI EXTRACT: Sending diagram data to UI...');
+    figma.ui.postMessage({
+      type: 'ai-diagram-extracted',
+      success: true,
+      diagramData: diagramData,
+      diagramId: diagramId,
+      layoutDirection: layoutDirection
+    });
+    console.log('✅ AI EXTRACT: Complete!');
+    
+  } catch (error: any) {
+    console.error('❌ AI EXTRACT: Error occurred', error);
+    debugLog('AI extraction error', error);
+    console.error('AI extraction error:', error);
+    figma.ui.postMessage({
+      type: 'ai-diagram-extracted',
+      success: false,
+      error: `Failed to extract diagram: ${error.message}`
+    });
+  }
+}
+
+/**
+ * Handle combining multiple flows and converting to a target diagram type
+ */
+async function handleCombineAndConvertFlows(
+  flows: Array<{title: string; type: string; data: any}>,
+  targetType: string,
+  customPrompt: string
+): Promise<void> {
+  console.log('🔀 COMBINE & CONVERT: Starting', { 
+    flowCount: flows.length, 
+    targetType,
+    flowTypes: flows.map(f => f.type)
+  });
+  
+  try {
+    // Build combined context from all flows
+    const flowsDescription = flows.map((flow, index) => {
+      const flowData = JSON.stringify(flow.data, null, 2);
+      return `=== FLOW ${index + 1}: ${flow.title} ===
+Type: ${flow.type}
+Data:
+${flowData}`;
+    }).join('\n\n');
+    
+    // For creative mode, don't constrain the diagram type - let AI choose
+    const isCreativeMode = targetType === 'creative-mode';
+    const actualDiagramType = isCreativeMode ? 'user-flow' : targetType; // Use user-flow as base template for creative mode
+    
+    const fullPrompt = `${customPrompt}
+
+FLOWS TO COMBINE AND CONVERT:
+${flowsDescription}
+
+${isCreativeMode ? 
+  'IMPORTANT: Analyze the content and choose the BEST diagram type. Include a "type" field with your chosen diagram type (customer-journey, service-blueprint, experience-map, task-flow, site-map, or user-flow).' : 
+  `Remember to return ONLY valid JSON in the format specified for ${targetType} diagrams.`}`;
+    
+    console.log('📝 COMBINE & CONVERT: Built combined prompt', { 
+      promptLength: fullPrompt.length,
+      flowsCount: flows.length,
+      isCreativeMode
+    });
+    
+    // Load config and create service
+    console.log('📦 COMBINE & CONVERT: Loading config...');
+    const configLoader = new ConfigLoaderService();
+    const appConfig = await configLoader.loadConfig();
+    console.log('✅ COMBINE & CONVERT: Config loaded');
+    
+    // Initialize AI service
+    console.log('🤖 COMBINE & CONVERT: Initializing AI service...');
+    let aiService: any;
+    if (appConfig.provider === 'gemini' && appConfig.gemini) {
+      const { GeminiAIService } = await import('./services/GeminiAIService');
+      aiService = new GeminiAIService(appConfig.gemini, debugLog);
+      console.log('✅ COMBINE & CONVERT: Gemini service initialized');
+    } else if (appConfig.provider === 'qwen' && appConfig.qwen) {
+      aiService = new QwenAIService(appConfig.qwen);
+      console.log('✅ COMBINE & CONVERT: Qwen service initialized');
+    } else {
+      throw new Error('No valid AI provider configured');
+    }
+    
+    // Extract combined diagram
+    console.log('🔄 COMBINE & CONVERT: Calling extractDiagram...');
+    const startTime = Date.now();
+    const diagramData = await aiService.extractDiagram(
+      fullPrompt,
+      actualDiagramType,
+      customPrompt
+    );
+    const duration = Date.now() - startTime;
+    console.log(`✅ COMBINE & CONVERT: Successfully combined in ${duration}ms`);
+    
+    if (isCreativeMode) {
+      console.log('🎨 CREATIVE MODE: AI chose diagram type:', diagramData.type);
+    }
+    
+    // Send result back to UI
+    figma.ui.postMessage({
+      type: 'ai-diagram-extracted',
+      success: true,
+      diagramData: diagramData,
+      diagramId: 'combined-flow'
+    });
+    console.log('✅ COMBINE & CONVERT: Complete!');
+    
+  } catch (error: any) {
+    console.error('❌ COMBINE & CONVERT: Error occurred', error);
+    figma.ui.postMessage({
+      type: 'ai-diagram-extracted',
+      success: false,
+      error: `Failed to combine flows: ${error.message}`
+    });
+  }
+}
+
+// Initialize plugin
+init().catch((error) => {
+  console.error('Plugin initialization failed:', error);
+  figma.closePlugin('Plugin failed to initialize');
+});

@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON Diagram Builder</title>
+  
+  <!-- External CSS ONLY - NO Google Fonts (blocked by CSP) -->
+  <link rel="stylesheet" href="ui.css">
+  
+  <!-- Material Icons as inline SVG symbols -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-defs" aria-hidden="true">
+    <!-- Material Design Icons -->
+    <symbol id="icon-upload" viewBox="0 0 24 24">
+      <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24">
+      <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24">
+      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+    </symbol>
+    <symbol id="icon-description" viewBox="0 0 24 24">
+      <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+    </symbol>
+    <symbol id="icon-robot" viewBox="0 0 24 24">
+      <path d="M12 2c-1.1 0-2 .9-2 2v2.17c-1.88.61-3.22 2.39-3.22 4.48V13H5v7h2v3h10v-3h2v-7h-1.78v-2.35c0-2.09-1.34-3.87-3.22-4.48V4c0-1.1-.9-2-2-2zm-4 13v-2h2v2H8zm6 0v-2h2v2h-2z"/>
+    </symbol>
+    <symbol id="icon-template" viewBox="0 0 24 24">
+      <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z"/>
+    </symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24">
+      <path d="M19 12v7H5v-7H3v7c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zm-6 .67l2.59-2.58L17 11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2z"/>
+    </symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24">
+      <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+    </symbol>
+    <symbol id="icon-error" viewBox="0 0 24 24">
+      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+    </symbol>
+    <symbol id="icon-warning" viewBox="0 0 24 24">
+      <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/>
+    </symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24">
+      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+    </symbol>
+    <symbol id="icon-chevron-left" viewBox="0 0 24 24">
+      <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
+    </symbol>
+    <symbol id="icon-chevron-right" viewBox="0 0 24 24">
+      <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/>
+    </symbol>
+    <symbol id="icon-collapse" viewBox="0 0 24 24">
+      <path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41zm6-10L20 5.59 15.41 1 14 2.41 18.59 7H2v2h16.59L14 13.41 15.41 14.82 21.41 8.82z"/>
+    </symbol>
+    <symbol id="icon-expand" viewBox="0 0 24 24">
+      <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41zm-6-10L4 5.18 8.59 .59 10 2 5.41 6.59H22v2H5.41L10 13.18 8.59 14.59 2.59 8.59z"/>
+    </symbol>
+  </svg>
+  
+  <!-- Responsive layout CSS -->
+  <style>
+    /* Hidden icon definitions */
+    .icon-defs {
+      display: none;
+    }
+    
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    }
+    
+    #app {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+      position: relative;
+    }
+    
+    #main-panel {
+      flex: 1;
+      height: 100vh;
+      overflow-y: auto;
+      min-width: 360px;
+    }
+    
+    /* Debug drawer - removed inline styles, using main.scss */
+    
+    #debug-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #2d2d2d;
+      border-bottom: 1px solid #4ade80;
+    }
+    
+    #debug-title {
+      color: #22d3ee;
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+    }
+    
+    #debug-close-btn {
+      background: none;
+      border: none;
+      color: #4ade80;
+      cursor: pointer;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: background 0.2s;
+    }
+    
+    #debug-close-btn:hover {
+      background: rgba(74, 222, 128, 0.1);
+    }
+    
+    #debug-close-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+    
+    #debug-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    
+    #debug-log { 
+      line-height: 1.5;
+      word-wrap: break-word;
+    }
+    
+    .debug-header {
+      color: #22d3ee;
+      font-weight: bold;
+      margin-bottom: 8px;
+      border-bottom: 1px solid #4ade80;
+      padding-bottom: 4px;
+    }
+    
+    .debug-error { color: #ef4444; font-weight: bold; }
+    .debug-success { color: #4ade80; }
+    .debug-warning { color: #fbbf24; }
+    
+    /* Material icon helper */
+    .material-icon {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="">
+    <!-- Main Panel (flexible width) -->
+    <div id="main-panel">
+      <div class="container">
+        <!-- Header -->
+        <div class="header">
+          <h1 id="plugin-title">JSON Diagram Builder</h1>
+          <div class="header-actions">
+            <button id="minimizeBtn" class="btn-icon-secondary" aria-label="Minimize Plugin" title="Minimize">
+              <svg class="material-icon"><use href="#icon-chevron-left"/></svg>
+            </button>
+            <button id="debugToggleBtn" class="btn-secondary btn-sm" aria-label="Toggle Debug Console" title="Debug Console">
+              <svg class="material-icon"><use href="#icon-bug"/></svg>
+              <span class="btn-label">Debug</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="nav-tabs" id="navTabs">
+          <button class="nav-tab active" data-tab="paste">
+            <svg class="material-icon"><use href="#icon-description"/></svg>
+            Paste JSON
+          </button>
+          <button class="nav-tab" data-tab="upload">
+            <svg class="material-icon"><use href="#icon-folder"/></svg>
+            Upload
+          </button>
+          <button class="nav-tab" data-tab="ai-extract">
+            <svg class="material-icon"><use href="#icon-robot"/></svg>
+            AI Extract
+          </button>
+          <button class="nav-tab" data-tab="templates">
+            <svg class="material-icon"><use href="#icon-template"/></svg>
+            Templates
+          </button>
+          <button class="nav-tab" data-tab="export">
+            <svg class="material-icon"><use href="#icon-download"/></svg>
+            Export
+          </button>
+        </div>
+
+        <!-- Tab Content -->
+        <div class="tab-container">
+          <!-- Paste Tab -->
+          <div id="paste-tab" class="tab-content active">
+            <div class="paste-section">
+              <label class="input-label" for="json-input">Paste your JSON:</label>
+              <textarea id="json-input" class="json-textarea" placeholder='{"nodes": [...], "edges": [...]}'></textarea>
+              
+              <div id="validation-status" class="validation-status hidden">
+                <span id="validation-message"></span>
+              </div>
+              
+              <div class="paste-actions">
+                <button id="clear-btn" class="btn btn-secondary">Clear</button>
+                <button id="validate-btn" class="btn btn-primary">Validate</button>
+                <button id="generate-btn" class="btn btn-primary">Generate</button>
+              </div>
+              
+              <div id="parse-results" class="parse-results hidden">
+                <h4>Detected Patterns:</h4>
+                <div id="patterns-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upload Tab -->
+          <div id="upload-tab" class="tab-content">
+            <div class="section">
+              <label class="input-label">Upload JSON File:</label>
+              <input type="file" id="file-input" accept=".json" class="file-input" title="Upload JSON">
+              
+              <div class="file-info hidden" id="file-info">
+                <p><strong>File:</strong> <span id="file-name"></span></p>
+                <p><strong>Size:</strong> <span id="file-size"></span></p>
+              </div>
+              
+              <div id="upload-validation-status" class="validation-status hidden">
+                <span id="upload-validation-message"></span>
+              </div>
+              
+              <div class="paste-actions">
+                <button id="upload-clear-btn" class="btn btn-secondary">Clear</button>
+                <button id="upload-validate-btn" class="btn btn-primary">Validate</button>
+                <button id="upload-generate-btn" class="btn btn-primary">Generate</button>
+              </div>
+              
+              <div id="upload-parse-results" class="parse-results hidden">
+                <h4>Detected Patterns:</h4>
+                <div id="upload-patterns-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Extract Tab -->
+          <div id="ai-extract-tab" class="tab-content">
+            <div class="section">
+              <h3 class="section-title">
+                <svg class="section-icon" aria-hidden="true"><use href="#icon-robot"/></svg>
+                AI-Powered Diagram Extraction
+              </h3>
+              <p class="help-text">Upload a document (Word, Excel, PDF, JSON, or TXT) and let AI extract UX diagrams automatically.</p>
+              
+              <!-- File Upload Section -->
+              <div class="upload-section">
+                <input type="file" id="ai-file-upload" accept=".docx,.xlsx,.xls,.txt,.pdf,.json" class="hidden" aria-label="Upload document file" title="Choose a document to analyze">
+                <button id="ai-upload-btn" class="btn btn-outlined">
+                  <svg class="btn-icon" aria-hidden="true"><use href="#icon-upload"/></svg>
+                  Upload Document
+                </button>
+                <div id="ai-file-info" class="file-info hidden">
+                  <p class="file-info-row"><span class="file-info-label">File:</span> <span id="ai-file-name" class="file-info-value"></span></p>
+                  <p class="file-info-row"><span class="file-info-label">Size:</span> <span id="ai-file-size" class="file-info-value"></span></p>
+                  <p class="file-info-row"><span class="file-info-label">Type:</span> <span id="ai-file-type" class="file-info-value"></span></p>
+                </div>
+              </div>
+
+              <!-- Analyze Button -->
+              <div class="action-row">
+                <button id="ai-analyze-btn" class="btn btn-filled hidden">
+                  <svg class="btn-icon" aria-hidden="true"><use href="#icon-check"/></svg>
+                  Analyze Document
+                </button>
+              </div>
+
+              <!-- Detected Diagrams List -->
+              <div id="ai-diagrams-container" class="hidden">
+                <h4 class="subsection-title">Detected Diagrams</h4>
+                <div id="ai-diagrams-list" class="diagrams-list">
+                  <!-- Diagram cards will be inserted here -->
+                </div>
+              </div>
+
+              <!-- Diagram Generation Section (shown after selecting a diagram) -->
+              <div id="ai-generation-section" class="hidden">
+                <h4 class="subsection-title">
+                  <svg class="subsection-icon" aria-hidden="true"><use href="#icon-check"/></svg>
+                  Selected: <span id="ai-selected-diagram-name"></span>
+                </h4>
+                
+                <label class="input-label" for="ai-diagram-type">Diagram Type</label>
+                <select id="ai-diagram-type" class="select-field">
+                  <option value="service-blueprint">Service Blueprint</option>
+                  <option value="customer-journey">Customer Journey Map</option>
+                  <option value="user-flow">User Flow</option>
+                  <option value="task-flow">Task Flow</option>
+                  <option value="site-map">Site Map</option>
+                  <option value="experience-map">Experience Map</option>
+                </select>
+
+                <label class="input-label" for="ai-prompt">AI Prompt</label>
+                <textarea id="ai-prompt" class="text-field" rows="8" placeholder="Loading prompt..." readonly></textarea>
+
+                <div class="button-row">
+                  <button id="ai-back-btn" class="btn btn-text">
+                    <svg class="btn-icon" aria-hidden="true"><use href="#icon-close"/></svg>
+                    Back to List
+                  </button>
+                  <button id="ai-generate-btn" class="btn btn-filled">
+                    <svg class="btn-icon" aria-hidden="true"><use href="#icon-check"/></svg>
+                    Generate Diagram
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Templates Tab -->
+          <div id="templates-tab" class="tab-content">
+            <h3>Available Templates</h3>
+            <div id="templateList" class="template-list">
+              <p>Loading templates...</p>
+            </div>
+          </div>
+
+          <!-- Export Tab -->
+          <div id="export-tab" class="tab-content">
+            <div class="section">
+              <h2>Export Options</h2>
+              <label for="exportFormat">Format:</label>
+              <select id="exportFormat" class="select">
+                <option value="json">JSON</option>
+                <option value="svg">SVG</option>
+                <option value="png">PNG</option>
+              </select>
+            </div>
+            <div class="button-group">
+              <button id="exportBtn" class="btn btn-primary">Export</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Overlay -->
+      <div id="progress-overlay" class="progress-overlay hidden">
+        <div class="progress-content">
+          <div class="spinner"></div>
+          <div id="progress-message">Processing...</div>
+          <div id="progress-detail"></div>
+          <button id="cancel-progress-btn" class="btn btn-text">Cancel</button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Snackbar for error messages (Material Design 3) -->
+    <div id="snackbar" class="snackbar" role="alert" aria-live="polite" aria-atomic="true">
+      <div class="snackbar-content">
+        <svg class="snackbar-icon" aria-hidden="true">
+          <use href="#icon-close"/>
+        </svg>
+        <span id="snackbar-message" class="snackbar-message"></span>
+        <button id="snackbar-action" class="snackbar-action hidden">Retry</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Debug Drawer (external right panel) -->
+  <div id="debug-drawer">
+    <div id="debug-header">
+      <div id="debug-title">
+        <svg class="debug-icon" aria-hidden="true"><use href="#icon-menu"/></svg>
+        DEBUG CONSOLE
+      </div>
+      <button id="debug-close-btn" aria-label="Close debug console">
+        <svg><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <div id="debug-content">
+      <div id="debug-log">Waiting for events...</div>
+    </div>
+  </div>
+
+  <script src="ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,2217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON Diagram Builder</title>
+  
+  <!-- External CSS ONLY - NO Google Fonts (blocked by CSP) -->
+  <style>@charset "UTF-8";
+/**
+ * Material Design 3 - Google Style
+ * Sharp corners, elevation, modern typography
+ */
+
+/* ==================== MD3 Design Tokens ==================== */
+:root {
+  /* Primary Colors */
+  --md-sys-color-primary: #6750A4;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #EADDFF;
+  --md-sys-color-on-primary-container: #21005D;
+  
+  /* Secondary Colors */
+  --md-sys-color-secondary: #625B71;
+  --md-sys-color-on-secondary: #FFFFFF;
+  --md-sys-color-secondary-container: #E8DEF8;
+  --md-sys-color-on-secondary-container: #1D192B;
+  
+  /* Tertiary Colors */
+  --md-sys-color-tertiary: #7D5260;
+  --md-sys-color-on-tertiary: #FFFFFF;
+  --md-sys-color-tertiary-container: #FFD8E4;
+  --md-sys-color-on-tertiary-container: #31111D;
+  
+  /* Error */
+  --md-sys-color-error: #B3261E;
+  --md-sys-color-on-error: #FFFFFF;
+  --md-sys-color-error-container: #F9DEDC;
+  --md-sys-color-on-error-container: #410E0B;
+  
+  /* Surface */
+  --md-sys-color-surface: #FFFBFE;
+  --md-sys-color-on-surface: #1C1B1F;
+  --md-sys-color-surface-variant: #E7E0EC;
+  --md-sys-color-on-surface-variant: #49454F;
+  --md-sys-color-outline: #79747E;
+  --md-sys-color-outline-variant: #CAC4D0;
+  
+  /* Background */
+  --md-sys-color-background: #FFFBFE;
+  --md-sys-color-on-background: #1C1B1F;
+  
+  /* Typography Scale */
+  --md-sys-typescale-display-large: 400 57px/64px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-display-medium: 400 45px/52px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-display-small: 400 36px/44px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-headline-large: 400 32px/40px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-headline-medium: 400 28px/36px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-headline-small: 400 24px/32px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-title-large: 400 22px/28px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-title-medium: 500 16px/24px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-title-small: 500 14px/20px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-body-large: 400 16px/24px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-body-medium: 400 14px/20px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-body-small: 400 12px/16px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-label-large: 500 14px/20px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-label-medium: 500 12px/16px Roboto, system-ui, sans-serif;
+  --md-sys-typescale-label-small: 500 11px/16px Roboto, system-ui, sans-serif;
+  
+  /* Shape - Small corners (4dp) */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+  
+  /* Elevation */
+  --md-sys-elevation-0: none;
+  --md-sys-elevation-1: 0px 1px 2px rgba(0, 0, 0, 0.3), 0px 1px 3px 1px rgba(0, 0, 0, 0.15);
+  --md-sys-elevation-2: 0px 1px 2px rgba(0, 0, 0, 0.3), 0px 2px 6px 2px rgba(0, 0, 0, 0.15);
+  --md-sys-elevation-3: 0px 1px 3px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
+  --md-sys-elevation-4: 0px 2px 3px rgba(0, 0, 0, 0.3), 0px 6px 10px 4px rgba(0, 0, 0, 0.15);
+  --md-sys-elevation-5: 0px 4px 4px rgba(0, 0, 0, 0.3), 0px 8px 12px 6px rgba(0, 0, 0, 0.15);
+  
+  /* State Layers */
+  --md-sys-state-hover-opacity: 0.08;
+  --md-sys-state-focus-opacity: 0.12;
+  --md-sys-state-pressed-opacity: 0.12;
+  --md-sys-state-dragged-opacity: 0.16;
+}
+
+/* ==================== Base Reset ==================== */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  font: var(--md-sys-typescale-body-medium);
+  color: var(--md-sys-color-on-background);
+  background-color: var(--md-sys-color-background);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ==================== Container ==================== */
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--md-sys-color-surface);
+}
+
+/* ==================== Header (Top App Bar) ==================== */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  flex-shrink: 0;
+  min-height: 64px;
+}
+
+.header h1 {
+  font: var(--md-sys-typescale-title-large);
+  color: var(--md-sys-color-on-surface);
+  letter-spacing: 0;
+}
+
+.version-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font: var(--md-sys-typescale-label-medium);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* ==================== Navigation Tabs (Primary Navigation) ==================== */
+.nav-tabs {
+  display: flex;
+  gap: 0;
+  background-color: var(--md-sys-color-surface);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-tab {
+  position: relative;
+  flex: 1;
+  min-width: 90px;
+  padding: 14px 16px;
+  border: none;
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-sys-typescale-title-small);
+  cursor: pointer;
+  transition: all 200ms cubic-bezier(0.2, 0, 0, 1);
+  border-bottom: 2px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.nav-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--md-sys-color-on-surface);
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.nav-tab:hover::before {
+  opacity: var(--md-sys-state-hover-opacity);
+}
+
+.nav-tab:active::before {
+  opacity: var(--md-sys-state-pressed-opacity);
+}
+
+.nav-tab.active {
+  color: var(--md-sys-color-primary);
+  border-bottom-color: var(--md-sys-color-primary);
+}
+
+.nav-tab.active::before {
+  background-color: var(--md-sys-color-primary);
+}
+
+/* ==================== Tab Content ==================== */
+.tab-content {
+  display: none;
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  background-color: var(--md-sys-color-surface);
+}
+
+.tab-content.active {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ==================== Material Components ==================== */
+
+/* Filled Button (Primary) */
+.btn-primary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 64px;
+  height: 40px;
+  padding: 0 24px;
+  border: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font: var(--md-sys-typescale-label-large);
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+  box-shadow: var(--md-sys-elevation-0);
+  transition: all 200ms cubic-bezier(0.2, 0, 0, 1);
+  overflow: hidden;
+  user-select: none;
+}
+
+.btn-primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--md-sys-color-on-primary);
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.btn-primary:hover {
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.btn-primary:hover::before {
+  opacity: var(--md-sys-state-hover-opacity);
+}
+
+.btn-primary:active {
+  box-shadow: var(--md-sys-elevation-0);
+}
+
+.btn-primary:active::before {
+  opacity: var(--md-sys-state-pressed-opacity);
+}
+
+.btn-primary:disabled {
+  background-color: rgba(28, 27, 31, 0.12);
+  color: rgba(28, 27, 31, 0.38);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn-primary:disabled::before {
+  display: none;
+}
+
+/* Outlined Button (Secondary) */
+.btn-secondary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 64px;
+  height: 40px;
+  padding: 0 24px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: transparent;
+  color: var(--md-sys-color-primary);
+  font: var(--md-sys-typescale-label-large);
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+  transition: all 200ms cubic-bezier(0.2, 0, 0, 1);
+  overflow: hidden;
+  user-select: none;
+}
+
+.btn-secondary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--md-sys-color-primary);
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.btn-secondary:hover::before {
+  opacity: var(--md-sys-state-hover-opacity);
+}
+
+.btn-secondary:active::before {
+  opacity: var(--md-sys-state-pressed-opacity);
+}
+
+.btn-secondary:disabled {
+  border-color: rgba(28, 27, 31, 0.12);
+  color: rgba(28, 27, 31, 0.38);
+  cursor: not-allowed;
+}
+
+.btn-secondary:disabled::before {
+  display: none;
+}
+
+/* ==================== Form Elements (MD3 Text Fields & Inputs) ==================== */
+
+/* Text Input / Textarea */
+.json-textarea,
+.textarea,
+input[type="text"],
+select {
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font: var(--md-sys-typescale-body-large);
+  transition: all 200ms cubic-bezier(0.2, 0, 0, 1);
+  resize: vertical;
+}
+
+.json-textarea {
+  min-height: 200px;
+  font-family: 'Courier New', monospace;
+}
+
+.json-textarea:focus,
+.textarea:focus,
+input[type="text"]:focus,
+select:focus {
+  outline: none;
+  border-color: var(--md-sys-color-primary);
+  border-width: 2px;
+  padding: 15px; /* Adjust for border width change */
+}
+
+.select {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%2349454F' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 40px;
+}
+
+/* Labels */
+.input-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-sys-typescale-body-small);
+  font-weight: 500;
+}
+
+/* ==================== Cards & Containers ==================== */
+
+.section {
+  margin-bottom: 24px;
+}
+
+.section h3 {
+  font: var(--md-sys-typescale-title-medium);
+  color: var(--md-sys-color-on-surface);
+  margin-bottom: 16px;
+}
+
+.help-text {
+  font: var(--md-sys-typescale-body-medium);
+  color: var(--md-sys-color-on-surface-variant);
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+
+/* Template Card */
+.template-card {
+  padding: 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background-color: var(--md-sys-color-surface);
+  transition: all 200ms cubic-bezier(0.2, 0, 0, 1);
+  cursor: pointer;
+}
+
+.template-card:hover {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+/* File Info Card */
+.file-info {
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-small);
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.file-info p {
+  font: var(--md-sys-typescale-body-medium);
+  margin-bottom: 8px;
+}
+
+.file-info p:last-child {
+  margin-bottom: 0;
+}
+
+/* Diagram Card (AI Extract) */
+.diagram-card {
+  padding: 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background-color: var(--md-sys-color-surface);
+  cursor: pointer;
+  transition: all 200ms cubic-bezier(0.2, 0, 0, 1);
+  margin-bottom: 12px;
+}
+
+.diagram-card:hover {
+  border-color: var(--md-sys-color-primary);
+  background-color: var(--md-sys-color-primary-container);
+}
+
+.diagram-card.selected {
+  border-color: var(--md-sys-color-primary);
+  border-width: 2px;
+  background-color: var(--md-sys-color-primary-container);
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.diagram-card-icon {
+  font-size: 24px;
+  margin-right: 12px;
+}
+
+.diagram-card-title {
+  font: var(--md-sys-typescale-title-small);
+  color: var(--md-sys-color-on-surface);
+  margin-bottom: 4px;
+}
+
+.diagram-card-description {
+  font: var(--md-sys-typescale-body-small);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ==================== Button Groups ==================== */
+
+.button-group,
+.paste-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.button-group .btn-primary,
+.button-group .btn-secondary,
+.paste-actions .btn-primary,
+.paste-actions .btn-secondary {
+  flex: 1;
+}
+
+/* ==================== Utility Classes ==================== */
+
+.hidden {
+  display: none !important;
+}
+
+.mt-8 { margin-top: 8px; }
+.mt-16 { margin-top: 16px; }
+.mt-24 { margin-top: 24px; }
+.mt-32 { margin-top: 32px; }
+.mb-8 { margin-bottom: 8px; }
+.mb-16 { margin-bottom: 16px; }
+.mb-24 { margin-bottom: 24px; }
+
+/* ==================== Progress Overlay ==================== */
+
+.progress-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.progress-content {
+  padding: 32px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background-color: var(--md-sys-color-surface);
+  box-shadow: var(--md-sys-elevation-3);
+  text-align: center;
+  min-width: 200px;
+}
+
+.spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid var(--md-sys-color-primary-container);
+  border-top-color: var(--md-sys-color-primary);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 16px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+#progress-message {
+  font: var(--md-sys-typescale-body-medium);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ==================== Material Icon Helper ==================== */
+
+.material-icon {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.category-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.category-filter {
+  padding: 8px 16px;
+  border: 1px solid #e0e0e0;
+  border-radius: 16px;
+  background-color: #ffffff;
+  color: #757575;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.category-filter:hover {
+  background-color: #f5f5f5;
+  border-color: #1a237e;
+}
+.category-filter.active {
+  background-color: #1a237e;
+  color: #ffffff;
+  border-color: #1a237e;
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.template-card {
+  padding: 16px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background-color: #ffffff;
+  transition: all 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+}
+.template-card:hover {
+  border-color: #03a9f4;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  transform: translateY(-2px);
+}
+
+.template-thumbnail {
+  width: 100%;
+  height: 120px;
+  margin-bottom: 8px;
+  border-radius: 4px;
+  background-color: #f5f5f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.template-thumbnail img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+}
+
+.template-info h3 {
+  font-size: 14px;
+  font-weight: 500;
+  color: #212121;
+  margin-bottom: 4px;
+}
+.template-info p {
+  font-size: 12px;
+  color: #757575;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.btn-use-template {
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 4px;
+  background-color: #03a9f4;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-use-template:hover {
+  background-color: #4fc3f7;
+}
+
+.file-input {
+  display: block;
+  width: 100%;
+  padding: 16px;
+  margin-bottom: 24px;
+  border: 2px dashed #e0e0e0;
+  border-radius: 8px;
+  background-color: #fafafa;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.file-input:hover {
+  border-color: #03a9f4;
+  background-color: rgba(79, 195, 247, 0.1);
+}
+.file-input:focus {
+  outline: none;
+  border-color: #1a237e;
+  box-shadow: 0 0 0 3px rgba(26, 35, 126, 0.1);
+}
+
+.file-upload-area {
+  padding: 32px;
+  border: 2px dashed #e0e0e0;
+  border-radius: 8px;
+  text-align: center;
+  background-color: #fafafa;
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  margin-bottom: 24px;
+}
+.file-upload-area:hover {
+  border-color: #03a9f4;
+  background-color: rgba(79, 195, 247, 0.1);
+}
+.file-upload-area p {
+  font-size: 14px;
+  color: #757575;
+  margin-bottom: 8px;
+}
+.file-upload-area p:first-child {
+  font-size: 16px;
+  margin-bottom: 16px;
+}
+
+.file-info {
+  padding: 16px;
+  margin-bottom: 24px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background-color: #fafafa;
+}
+.file-info p {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: #424242;
+}
+.file-info p:last-child {
+  margin-bottom: 0;
+  color: #757575;
+}
+
+.style-selector {
+  margin-bottom: 24px;
+}
+.style-selector h3 {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 16px;
+  color: #212121;
+}
+
+.style-group {
+  margin-bottom: 16px;
+}
+.style-group label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #616161;
+}
+.style-group select {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  font-size: 14px;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.style-group select:focus {
+  outline: none;
+  border-color: #03a9f4;
+}
+
+.export-options {
+  margin-bottom: 24px;
+}
+.export-options h3 {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 16px;
+  color: #212121;
+}
+
+.checkbox-group {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.checkbox-group input[type=checkbox] {
+  margin-right: 8px;
+  cursor: pointer;
+}
+.checkbox-group label {
+  font-size: 12px;
+  color: #616161;
+  cursor: pointer;
+}
+
+.settings-section {
+  margin-bottom: 24px;
+}
+.settings-section h3 {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 16px;
+  color: #212121;
+}
+
+.about {
+  padding: 16px;
+  border-radius: 8px;
+  background-color: #fafafa;
+}
+.about p {
+  font-size: 12px;
+  color: #757575;
+  line-height: 1.5;
+  margin-bottom: 4px;
+}
+.about p:last-child {
+  margin-bottom: 0;
+}
+
+.btn-primary {
+  width: 100%;
+  padding: 16px;
+  border: none;
+  border-radius: 8px;
+  background-color: #1a237e;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-primary:hover {
+  background-color: #3949ab;
+}
+.btn-primary:disabled {
+  background-color: #bdbdbd;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  width: 100%;
+  padding: 16px;
+  border: 1px solid #1a237e;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: #1a237e;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-secondary:hover {
+  background-color: #1a237e;
+  color: #ffffff;
+}
+
+.progress-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+.progress-overlay.hidden {
+  display: none;
+}
+
+.progress-content {
+  padding: 32px;
+  border-radius: 12px;
+  background-color: #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  text-align: center;
+  min-width: 280px;
+}
+
+.spinner {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 24px;
+  border: 4px solid #eeeeee;
+  border-top-color: #1a237e;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.progress-message {
+  font-size: 14px;
+  font-weight: 500;
+  color: #212121;
+  margin-bottom: 24px;
+}
+
+.progress-bar-container {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background-color: #eeeeee;
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background-color: #1a237e;
+  transition: width 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 4px;
+}
+
+.btn-cancel {
+  padding: 8px 24px;
+  border: 1px solid #d32f2f;
+  border-radius: 4px;
+  background-color: #ffffff;
+  color: #d32f2f;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-cancel:hover {
+  background-color: #d32f2f;
+  color: #ffffff;
+}
+
+.empty-state {
+  padding: 32px;
+  text-align: center;
+  color: #757575;
+  font-size: 14px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.paste-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.input-label {
+  font-weight: 500;
+  color: #212121;
+  margin-bottom: 4px;
+}
+
+.json-textarea {
+  width: 100%;
+  min-height: 300px;
+  max-height: 400px;
+  padding: 16px;
+  font-family: "Monaco", "Menlo", "Consolas", monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #212121;
+  background-color: #fafafa;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  resize: vertical;
+  transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.json-textarea:focus {
+  outline: none;
+  border-color: #1a237e;
+  background-color: #ffffff;
+}
+.json-textarea::placeholder {
+  color: #bdbdbd;
+}
+
+.validation-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.validation-status.success {
+  background-color: #e8f5e9;
+  color: #2e7d32;
+}
+.validation-status.error {
+  background-color: #ffebee;
+  color: #d32f2f;
+}
+.validation-status.warning {
+  background-color: #fff3e0;
+  color: #f57c00;
+}
+.validation-status .status-icon::before {
+  font-size: 18px;
+}
+.validation-status.success .status-icon::before {
+  content: "✓";
+}
+.validation-status.error .status-icon::before {
+  content: "✗";
+}
+.validation-status.warning .status-icon::before {
+  content: "⚠";
+}
+
+.paste-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.parse-results {
+  padding: 16px;
+  background-color: #fafafa;
+  border-radius: 8px;
+  border: 1px solid #eeeeee;
+}
+.parse-results h3 {
+  font-size: 14px;
+  font-weight: 500;
+  color: #212121;
+  margin-bottom: 8px;
+}
+
+#detected-patterns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pattern-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background-color: rgba(26, 35, 126, 0.1);
+  color: #1a237e;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.upload-hint {
+  font-size: 12px;
+  color: #757575;
+  margin: 4px 0;
+}
+
+.tab-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f5f5f5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #bdbdbd;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #757575;
+}
+
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.template-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.template-item:hover {
+  background: #fafafa;
+  border-color: #3949ab;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+.template-item:active {
+  transform: translateY(0);
+}
+
+.template-icon {
+  font-size: 32px;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fafafa;
+  border-radius: 8px;
+}
+
+.template-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.template-name {
+  font-weight: 500;
+  font-size: 14px;
+  color: #212121;
+}
+
+.template-desc {
+  font-size: 12px;
+  color: #757575;
+  line-height: 1.4;
+}
+
+/*# sourceMappingURL=ui.css.map */
+</style>
+  
+  <!-- Material Icons as inline SVG symbols -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-defs" aria-hidden="true">
+    <!-- Material Design Icons -->
+    <symbol id="icon-upload" viewBox="0 0 24 24">
+      <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24">
+      <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24">
+      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+    </symbol>
+    <symbol id="icon-description" viewBox="0 0 24 24">
+      <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+    </symbol>
+    <symbol id="icon-robot" viewBox="0 0 24 24">
+      <path d="M12 2c-1.1 0-2 .9-2 2v2.17c-1.88.61-3.22 2.39-3.22 4.48V13H5v7h2v3h10v-3h2v-7h-1.78v-2.35c0-2.09-1.34-3.87-3.22-4.48V4c0-1.1-.9-2-2-2zm-4 13v-2h2v2H8zm6 0v-2h2v2h-2z"/>
+    </symbol>
+    <symbol id="icon-template" viewBox="0 0 24 24">
+      <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z"/>
+    </symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24">
+      <path d="M19 12v7H5v-7H3v7c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zm-6 .67l2.59-2.58L17 11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2z"/>
+    </symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24">
+      <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+    </symbol>
+  </svg>
+  
+  <!-- Responsive layout CSS -->
+  <style>
+    /* Hidden icon definitions */
+    .icon-defs {
+      display: none;
+    }
+    
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      overflow: hidden;
+      font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    }
+    
+    #app {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+      position: relative;
+    }
+    
+    #main-panel {
+      flex: 1;
+      height: 100vh;
+      overflow-y: auto;
+      min-width: 360px;
+    }
+    
+    /* Debug drawer styles */
+    #debug-drawer {
+      position: fixed;
+      right: 0;
+      top: 0;
+      width: 400px;
+      height: 100vh;
+      background: #1e1e1e;
+      color: #4ade80;
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      transform: translateX(100%);
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: -4px 0 16px rgba(0, 0, 0, 0.3);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    #debug-drawer.open {
+      transform: translateX(0);
+    }
+    
+    #debug-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #2d2d2d;
+      border-bottom: 1px solid #4ade80;
+    }
+    
+    #debug-title {
+      color: #22d3ee;
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+    }
+    
+    #debug-close-btn {
+      background: none;
+      border: none;
+      color: #4ade80;
+      cursor: pointer;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: background 0.2s;
+    }
+    
+    #debug-close-btn:hover {
+      background: rgba(74, 222, 128, 0.1);
+    }
+    
+    #debug-close-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+    
+    #debug-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    
+    #debug-log { 
+      line-height: 1.5;
+      word-wrap: break-word;
+    }
+    
+    .debug-header {
+      color: #22d3ee;
+      font-weight: bold;
+      margin-bottom: 8px;
+      border-bottom: 1px solid #4ade80;
+      padding-bottom: 4px;
+    }
+    
+    .debug-error { color: #ef4444; font-weight: bold; }
+    .debug-success { color: #4ade80; }
+    .debug-warning { color: #fbbf24; }
+    
+    /* Toggle button */
+    #debug-toggle-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      border: none;
+      color: white;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+      z-index: 999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    #debug-toggle-btn:hover {
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+      transform: scale(1.05);
+    }
+    
+    #debug-toggle-btn svg {
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+    }
+    
+    /* Material icon helper */
+    .material-icon {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Main Panel (flexible width) -->
+    <div id="main-panel">
+      <div class="container">
+        <!-- Header -->
+        <div class="header">
+          <h1>JSON Diagram Builder</h1>
+          <span class="version-badge">v1.0</span>
+        </div>
+
+        <!-- Tabs -->
+        <div class="nav-tabs">
+          <button class="nav-tab active" data-tab="paste">
+            <svg class="material-icon"><use href="#icon-description"/></svg>
+            Paste JSON
+          </button>
+          <button class="nav-tab" data-tab="upload">
+            <svg class="material-icon"><use href="#icon-folder"/></svg>
+            Upload
+          </button>
+          <button class="nav-tab" data-tab="ai-extract">
+            <svg class="material-icon"><use href="#icon-robot"/></svg>
+            AI Extract
+          </button>
+          <button class="nav-tab" data-tab="templates">
+            <svg class="material-icon"><use href="#icon-template"/></svg>
+            Templates
+          </button>
+          <button class="nav-tab" data-tab="export">
+            <svg class="material-icon"><use href="#icon-download"/></svg>
+            Export
+          </button>
+        </div>
+
+        <!-- Tab Content -->
+        <div class="tab-container">
+          <!-- Paste Tab -->
+          <div id="paste-tab" class="tab-content active">
+            <div class="paste-section">
+              <label class="input-label" for="json-input">Paste your JSON:</label>
+              <textarea id="json-input" class="json-textarea" placeholder='{"nodes": [...], "edges": [...]}'></textarea>
+              
+              <div id="validation-status" class="validation-status hidden">
+                <span id="validation-message"></span>
+              </div>
+              
+              <div class="paste-actions">
+                <button id="clear-btn" class="btn btn-secondary">Clear</button>
+                <button id="validate-btn" class="btn btn-primary">Validate</button>
+                <button id="generate-btn" class="btn btn-primary">Generate</button>
+              </div>
+              
+              <div id="parse-results" class="parse-results hidden">
+                <h4>Detected Patterns:</h4>
+                <div id="patterns-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upload Tab -->
+          <div id="upload-tab" class="tab-content">
+            <div class="section">
+              <label class="input-label">Upload JSON File:</label>
+              <input type="file" id="file-input" accept=".json" class="file-input" title="Upload JSON">
+              
+              <div class="file-info hidden" id="file-info">
+                <p><strong>File:</strong> <span id="file-name"></span></p>
+                <p><strong>Size:</strong> <span id="file-size"></span></p>
+              </div>
+              
+              <div id="upload-validation-status" class="validation-status hidden">
+                <span id="upload-validation-message"></span>
+              </div>
+              
+              <div class="paste-actions">
+                <button id="upload-clear-btn" class="btn btn-secondary">Clear</button>
+                <button id="upload-validate-btn" class="btn btn-primary">Validate</button>
+                <button id="upload-generate-btn" class="btn btn-primary">Generate</button>
+              </div>
+              
+              <div id="upload-parse-results" class="parse-results hidden">
+                <h4>Detected Patterns:</h4>
+                <div id="upload-patterns-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Extract Tab -->
+          <div id="ai-extract-tab" class="tab-content">
+            <div class="section">
+              <h3>🤖 AI-Powered Diagram Extraction</h3>
+              <p class="help-text">Upload a document (Word, Excel, PDF, JSON, or TXT) and let AI extract UX diagrams automatically.</p>
+              
+              <!-- File Upload Section -->
+              <div class="upload-section">
+                <input type="file" id="ai-file-upload" accept=".docx,.xlsx,.xls,.txt,.pdf,.json" class="hidden" aria-label="Upload document file" title="Choose a document to analyze">
+                <button id="ai-upload-btn" class="btn btn-secondary">
+                  <svg class="material-icon"><use href="#icon-upload"/></svg>
+                  Upload Document
+                </button>
+                <div id="ai-file-info" class="file-info hidden mt-8">
+                  <p><strong>File:</strong> <span id="ai-file-name"></span></p>
+                  <p><strong>Size:</strong> <span id="ai-file-size"></span></p>
+                  <p><strong>Type:</strong> <span id="ai-file-type"></span></p>
+                </div>
+              </div>
+
+              <!-- Analyze Button -->
+              <div class="paste-actions mt-16">
+                <button id="ai-analyze-btn" class="btn btn-primary hidden">
+                  <svg class="material-icon"><use href="#icon-check"/></svg>
+                  Analyze Document
+                </button>
+              </div>
+
+              <!-- Detected Diagrams List -->
+              <div id="ai-diagrams-container" class="hidden mt-24">
+                <h4>Detected Diagrams:</h4>
+                <div id="ai-diagrams-list" class="diagrams-list">
+                  <!-- Diagram cards will be inserted here -->
+                </div>
+              </div>
+
+              <!-- Diagram Generation Section (shown after selecting a diagram) -->
+              <div id="ai-generation-section" class="hidden mt-24">
+                <h4 class="selected-diagram-title">
+                  Selected: <span id="ai-selected-diagram-name"></span>
+                </h4>
+                
+                <label class="input-label" for="ai-diagram-type">Diagram Type:</label>
+                <select id="ai-diagram-type" class="select">
+                  <option value="service-blueprint">Service Blueprint</option>
+                  <option value="customer-journey">Customer Journey Map</option>
+                  <option value="user-flow">User Flow</option>
+                  <option value="task-flow">Task Flow</option>
+                  <option value="site-map">Site Map</option>
+                  <option value="experience-map">Experience Map</option>
+                </select>
+
+                <label class="input-label mt-16" for="ai-prompt">AI Prompt (editable):</label>
+                <textarea id="ai-prompt" class="textarea" rows="8" placeholder="Loading prompt..."></textarea>
+
+                <div class="button-group mt-16">
+                  <button id="ai-back-btn" class="btn btn-secondary">← Back to List</button>
+                  <button id="ai-generate-btn" class="btn btn-primary">✨ Generate Diagram</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Templates Tab -->
+          <div id="templates-tab" class="tab-content">
+            <h3>Available Templates</h3>
+            <div id="templateList" class="template-list">
+              <p>Loading templates...</p>
+            </div>
+          </div>
+
+          <!-- Export Tab -->
+          <div id="export-tab" class="tab-content">
+            <div class="section">
+              <h2>Export Options</h2>
+              <label for="exportFormat">Format:</label>
+              <select id="exportFormat" class="select">
+                <option value="json">JSON</option>
+                <option value="svg">SVG</option>
+                <option value="png">PNG</option>
+              </select>
+            </div>
+            <div class="button-group">
+              <button id="exportBtn" class="btn btn-primary">Export</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Overlay -->
+      <div id="progress-overlay" class="progress-overlay hidden">
+        <div class="progress-content">
+          <div class="spinner"></div>
+          <div id="progress-message">Processing...</div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Debug Drawer (collapsible from right) -->
+    <div id="debug-drawer">
+      <div id="debug-header">
+        <div id="debug-title">🐛 DEBUG CONSOLE</div>
+        <button id="debug-close-btn" aria-label="Close debug console">
+          <svg><use href="#icon-close"/></svg>
+        </button>
+      </div>
+      <div id="debug-content">
+        <div id="debug-log">Waiting for events...</div>
+      </div>
+    </div>
+    
+    <!-- Debug Toggle Button -->
+    <button id="debug-toggle-btn" aria-label="Toggle debug console">
+      <svg><use href="#icon-menu"/></svg>
+    </button>
+  </div>
+
+  <script>/**
+ * CLEAN UI JavaScript - Figma Plugin
+ * Follows Figma plugin best practices
+ */
+
+console.log('🚀 ui.js loaded');
+
+// State management
+let currentTemplateName = ''; // Store the currently loaded template name
+
+// AI Extract tab state
+let aiUploadedFile = null;
+let aiDocumentContent = '';
+let aiDetectedDiagrams = [];
+let aiSelectedDiagram = null;
+
+// Debug drawer state
+let debugDrawerOpen = false;
+
+// Debug logger
+function log(msg, data) {
+  const time = new Date().toLocaleTimeString();
+  const text = `[${time}] ${msg}`;
+  console.log(text, data || '');
+  
+  const panel = document.getElementById('debug-log');
+  if (panel) {
+    const div = document.createElement('div');
+    if (msg.includes('💥')) div.className = 'debug-error';
+    else if (msg.includes('✅')) div.className = 'debug-success';
+    else if (msg.includes('⚠️')) div.className = 'debug-warning';
+    div.textContent = text + (data ? ' ' + JSON.stringify(data).slice(0, 100) : '');
+    panel.appendChild(div);
+    panel.scrollTop = panel.scrollHeight;
+  }
+}
+
+// Debug drawer toggle
+function toggleDebugDrawer() {
+  debugDrawerOpen = !debugDrawerOpen;
+  const drawer = document.getElementById('debug-drawer');
+  if (drawer) {
+    if (debugDrawerOpen) {
+      drawer.classList.add('open');
+      log('🔧 Debug drawer opened');
+    } else {
+      drawer.classList.remove('open');
+      log('🔧 Debug drawer closed');
+    }
+  }
+}
+
+// Initialize
+function init() {
+  log('🎯 Initializing plugin UI');
+  
+  // Get all elements
+  const els = {
+    // Paste tab
+    clearBtn: document.getElementById('clear-btn'),
+    validateBtn: document.getElementById('validate-btn'),
+    generateBtn: document.getElementById('generate-btn'),
+    jsonInput: document.getElementById('json-input'),
+    
+    // Upload tab
+    fileInput: document.getElementById('file-input'),
+    uploadClearBtn: document.getElementById('upload-clear-btn'),
+    uploadValidateBtn: document.getElementById('upload-validate-btn'),
+    uploadGenerateBtn: document.getElementById('upload-generate-btn'),
+    fileInfo: document.getElementById('file-info'),
+    fileName: document.getElementById('file-name'),
+    fileSize: document.getElementById('file-size'),
+    
+    // Export tab
+    exportBtn: document.getElementById('exportBtn'),
+    
+    // AI Extract tab
+    aiFileUpload: document.getElementById('ai-file-upload'),
+    aiUploadBtn: document.getElementById('ai-upload-btn'),
+    aiFileInfo: document.getElementById('ai-file-info'),
+    aiFileName: document.getElementById('ai-file-name'),
+    aiFileSize: document.getElementById('ai-file-size'),
+    aiFileType: document.getElementById('ai-file-type'),
+    aiAnalyzeBtn: document.getElementById('ai-analyze-btn'),
+    aiDiagramsContainer: document.getElementById('ai-diagrams-container'),
+    aiDiagramsList: document.getElementById('ai-diagrams-list'),
+    aiGenerationSection: document.getElementById('ai-generation-section'),
+    aiSelectedDiagramName: document.getElementById('ai-selected-diagram-name'),
+    aiDiagramType: document.getElementById('ai-diagram-type'),
+    aiPrompt: document.getElementById('ai-prompt'),
+    aiBackBtn: document.getElementById('ai-back-btn'),
+    aiGenerateBtn: document.getElementById('ai-generate-btn'),
+    
+    // Debug drawer
+    debugToggleBtn: document.getElementById('debug-toggle-btn'),
+    debugCloseBtn: document.getElementById('debug-close-btn'),
+    
+    // Tabs
+    tabs: document.querySelectorAll('.nav-tab')
+  };
+  
+  // Debug drawer handlers
+  if (els.debugToggleBtn) {
+    els.debugToggleBtn.addEventListener('click', toggleDebugDrawer);
+    log('✅ Debug toggle button initialized');
+  }
+  
+  if (els.debugCloseBtn) {
+    els.debugCloseBtn.addEventListener('click', toggleDebugDrawer);
+    log('✅ Debug close button initialized');
+  }
+  
+  // Check elements exist
+  Object.keys(els).forEach(key => {
+    if (!els[key] || (key === 'tabs' && els[key].length === 0)) {
+      log(`💥 MISSING ELEMENT: ${key}`);
+    } else {
+      log(`✅ Found: ${key}`);
+    }
+  });
+  
+  // Store uploaded file content
+  let uploadedJSON = null;
+  
+  // Paste tab - Clear button
+  if (els.clearBtn) {
+    els.clearBtn.onclick = () => {
+      log('🗑️ Clear clicked');
+      els.jsonInput.value = '';
+      hide('validation-status');
+      hide('parse-results');
+    };
+  }
+  
+  // Paste tab - Validate button
+  if (els.validateBtn) {
+    els.validateBtn.onclick = () => {
+      log('✔️ Validate clicked');
+      validateJSON(els.jsonInput);
+    };
+  }
+  
+  // Paste tab - Generate button
+  if (els.generateBtn) {
+    els.generateBtn.onclick = () => {
+      log('⚡ Generate clicked');
+      generateDiagram(els.jsonInput);
+    };
+  }
+  
+  // Upload tab - File input
+  if (els.fileInput) {
+    els.fileInput.onchange = (e) => {
+      log('� File selected');
+      const file = e.target.files[0];
+      if (file) {
+        // Show file info
+        if (els.fileName) els.fileName.textContent = file.name;
+        if (els.fileSize) els.fileSize.textContent = (file.size / 1024).toFixed(2) + ' KB';
+        show('file-info');
+        
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          uploadedJSON = ev.target.result;
+          log('✅ File loaded: ' + file.name);
+          show('upload-validation-status', 'success', 'File loaded successfully');
+        };
+        reader.onerror = () => {
+          log('💥 File read error');
+          show('upload-validation-status', 'error', 'Failed to read file');
+        };
+        reader.readAsText(file);
+      }
+    };
+  }
+  
+  // Upload tab - Clear button
+  if (els.uploadClearBtn) {
+    els.uploadClearBtn.onclick = () => {
+      log('�️ Upload Clear clicked');
+      if (els.fileInput) els.fileInput.value = '';
+      uploadedJSON = null;
+      hide('file-info');
+      hide('upload-validation-status');
+      hide('upload-parse-results');
+    };
+  }
+  
+  // Upload tab - Validate button
+  if (els.uploadValidateBtn) {
+    els.uploadValidateBtn.onclick = () => {
+      log('✔️ Upload Validate clicked');
+      if (!uploadedJSON) {
+        show('upload-validation-status', 'error', 'Please upload a file first');
+        return;
+      }
+      validateUploadedJSON(uploadedJSON);
+    };
+  }
+  
+  // Upload tab - Generate button
+  if (els.uploadGenerateBtn) {
+    els.uploadGenerateBtn.onclick = () => {
+      log('⚡ Upload Generate clicked');
+      if (!uploadedJSON) {
+        show('upload-validation-status', 'error', 'Please upload a file first');
+        return;
+      }
+      generateDiagramFromText(uploadedJSON);
+    };
+  }
+  
+  // Export tab - Export button
+  if (els.exportBtn) {
+    els.exportBtn.onclick = () => {
+      log('💾 Export clicked');
+      const formatSelect = document.getElementById('exportFormat');
+      const format = formatSelect ? formatSelect.value : 'json';
+      log('📤 Export format: ' + format);
+      sendMessage('export-diagram', { format });
+    };
+  }
+  
+  // AI Extract tab - Upload button
+  if (els.aiUploadBtn) {
+    els.aiUploadBtn.onclick = () => {
+      log('🤖 AI Upload clicked');
+      els.aiFileUpload.click();
+    };
+  }
+  
+  // AI Extract tab - File upload
+  if (els.aiFileUpload) {
+    els.aiFileUpload.onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        log('🤖 AI File selected: ' + file.name);
+        aiUploadedFile = file;
+        
+        // Show file info
+        if (els.aiFileName) els.aiFileName.textContent = file.name;
+        if (els.aiFileSize) els.aiFileSize.textContent = (file.size / 1024).toFixed(2) + ' KB';
+        if (els.aiFileType) els.aiFileType.textContent = file.name.split('.').pop().toUpperCase();
+        if (els.aiFileInfo) els.aiFileInfo.style.display = 'block';
+        if (els.aiAnalyzeBtn) els.aiAnalyzeBtn.style.display = 'block';
+        
+        // Hide previous results
+        if (els.aiDiagramsContainer) els.aiDiagramsContainer.style.display = 'none';
+        if (els.aiGenerationSection) els.aiGenerationSection.style.display = 'none';
+      }
+    };
+  }
+  
+  // AI Extract tab - Analyze button
+  if (els.aiAnalyzeBtn) {
+    els.aiAnalyzeBtn.onclick = async () => {
+      if (!aiUploadedFile) {
+        log('💥 No file uploaded');
+        return;
+      }
+      
+      log('🔍 Analyzing document...');
+      showProgress('Analyzing document with AI...');
+      
+      try {
+        const arrayBuffer = await aiUploadedFile.arrayBuffer();
+        const uint8Array = new Uint8Array(arrayBuffer);
+        
+        sendMessage('ai-parse-file', {
+          fileName: aiUploadedFile.name,
+          fileData: Array.from(uint8Array)
+        });
+      } catch (error) {
+        log('💥 Error reading file: ' + error.message);
+        hideProgress();
+      }
+    };
+  }
+  
+  // AI Extract tab - Diagram type change
+  if (els.aiDiagramType) {
+    els.aiDiagramType.onchange = () => {
+      if (aiSelectedDiagram) {
+        const diagramType = els.aiDiagramType.value;
+        log('🔄 Diagram type changed to: ' + diagramType);
+        sendMessage('ai-get-prompt', { diagramType });
+      }
+    };
+  }
+  
+  // AI Extract tab - Back button
+  if (els.aiBackBtn) {
+    els.aiBackBtn.onclick = () => {
+      log('← Back to diagrams list');
+      if (els.aiGenerationSection) els.aiGenerationSection.style.display = 'none';
+      if (els.aiDiagramsContainer) els.aiDiagramsContainer.style.display = 'block';
+      aiSelectedDiagram = null;
+    };
+  }
+  
+  // AI Extract tab - Generate button
+  if (els.aiGenerateBtn) {
+    els.aiGenerateBtn.onclick = () => {
+      if (!aiSelectedDiagram || !aiDocumentContent) {
+        log('💥 No diagram selected or document content missing');
+        return;
+      }
+      
+      const diagramType = els.aiDiagramType.value;
+      const customPrompt = els.aiPrompt.value;
+      
+      log('✨ Generating diagram: ' + aiSelectedDiagram.title);
+      showProgress('Extracting diagram with AI...');
+      
+      sendMessage('ai-extract-diagram', {
+        content: aiDocumentContent,
+        diagramType: diagramType,
+        customPrompt: customPrompt,
+        diagramId: aiSelectedDiagram.id
+      });
+    };
+  }
+  
+  // Tab switching
+  if (els.tabs) {
+    els.tabs.forEach(tab => {
+      tab.onclick = () => {
+        const name = tab.dataset.tab;
+        log(`📑 Tab: ${name}`);
+        switchTab(name);
+      };
+    });
+  }
+  
+  log('✅ All event listeners attached');
+  sendMessage('get-templates', {});
+}
+
+// Validate JSON
+function validateJSON(input) {
+  const json = input.value.trim();
+  if (!json) {
+    show('validation-status', 'error', 'Enter JSON first');
+    return;
+  }
+  
+  try {
+    const parsed = JSON.parse(json);
+    log('✅ Valid JSON');
+    sendMessage('parse-json', { json: parsed });
+    show('validation-status', 'success', '✓ Valid JSON');
+  } catch (e) {
+    log('💥 Invalid JSON: ' + e.message);
+    show('validation-status', 'error', 'Invalid JSON: ' + e.message);
+  }
+}
+
+// Generate diagram
+function generateDiagram(input) {
+  const json = input.value.trim();
+  log(`📝 Raw JSON length: ${json.length} chars`);
+  
+  if (!json) {
+    log('⚠️ No JSON to generate');
+    return;
+  }
+  
+  try {
+    const parsed = JSON.parse(json);
+    log(`✅ Parsed JSON type: ${typeof parsed}`);
+    log(`📋 Parsed JSON keys: ${Object.keys(parsed).join(', ')}`);
+    log(`📊 Sending parsed data: ${JSON.stringify(parsed).substring(0, 100)}...`);
+    
+    sendMessage('generate-diagram', { input: parsed, templateName: currentTemplateName });
+  } catch (e) {
+    log('❌ Invalid JSON: ' + e.message);
+    show('validation-status', 'error', 'Invalid JSON');
+  }
+}
+
+// Validate uploaded JSON
+function validateUploadedJSON(jsonText) {
+  if (!jsonText) {
+    show('upload-validation-status', 'error', 'No file loaded');
+    return;
+  }
+  
+  try {
+    const parsed = JSON.parse(jsonText);
+    log('✅ Valid JSON from file');
+    sendMessage('parse-json', { json: parsed });
+    show('upload-validation-status', 'success', '✓ Valid JSON');
+  } catch (e) {
+    log('💥 Invalid JSON: ' + e.message);
+    show('upload-validation-status', 'error', 'Invalid JSON: ' + e.message);
+  }
+}
+
+// Generate diagram from uploaded file
+function generateDiagramFromText(jsonText) {
+  log(`📝 Uploaded JSON length: ${jsonText.length} chars`);
+  
+  if (!jsonText) {
+    log('⚠️ No JSON to generate');
+    show('upload-validation-status', 'error', 'No file loaded');
+    return;
+  }
+  
+  try {
+    const parsed = JSON.parse(jsonText);
+    log(`✅ Parsed JSON type: ${typeof parsed}`);
+    log(`📋 Parsed JSON keys: ${Object.keys(parsed).join(', ')}`);
+    log(`📊 Sending parsed data: ${JSON.stringify(parsed).substring(0, 100)}...`);
+    
+    sendMessage('generate-diagram', { input: parsed, templateName: currentTemplateName });
+  } catch (e) {
+    log('❌ Invalid JSON: ' + e.message);
+    show('upload-validation-status', 'error', 'Invalid JSON: ' + e.message);
+  }
+}
+
+// Load a template
+function loadTemplate(templateId) {
+  log(`📐 Loading template: ${templateId}`);
+  sendMessage('load-template', { templateId });
+}
+
+// Send message to plugin code
+function sendMessage(type, data) {
+  log(`📤 Sending: ${type}`);
+  parent.postMessage({ pluginMessage: { type, ...data } }, '*');
+}
+
+// Receive messages from plugin code
+window.onmessage = (event) => {
+  const msg = event.data.pluginMessage;
+  if (!msg) return;
+  
+  log(`📥 Received: ${msg.type}`);
+  
+  switch (msg.type) {
+    case 'plugin-ready':
+      // Plugin initialized
+      break;
+      
+    case 'templates-loaded':
+      // Display templates
+      const templateList = document.getElementById('templateList');
+      if (templateList) {
+        if (msg.templates && msg.templates.length > 0) {
+          templateList.innerHTML = msg.templates.map(t => 
+            `<div class="template-item">
+              <div class="template-icon">${t.icon || '📦'}</div>
+              <div class="template-info">
+                <div class="template-name">${t.name}</div>
+                ${t.description ? `<div class="template-desc">${t.description}</div>` : ''}
+              </div>
+            </div>`
+          ).join('');
+          
+          // Add click handlers to template items
+          document.querySelectorAll('.template-item').forEach((item, index) => {
+            item.onclick = () => {
+              const template = msg.templates[index];
+              log(`📐 Template clicked: ${template.name}`);
+              loadTemplate(template.id);
+            };
+          });
+        } else {
+          templateList.innerHTML = '<p>No templates available</p>';
+        }
+      }
+      break;
+      
+    case 'template-loaded':
+      // Template data received
+      if (msg.data) {
+        log(`✅ Template loaded: ${msg.templateId}`);
+        
+        // Store the template name for later use
+        currentTemplateName = msg.templateName || msg.templateId || '';
+        log(`📋 Template name: ${currentTemplateName}`);
+        
+        // Populate the JSON textarea with template data
+        const jsonInput = document.getElementById('json-input');
+        if (jsonInput) {
+          jsonInput.value = JSON.stringify(msg.data, null, 2);
+        }
+        
+        // Switch to Paste JSON tab
+        switchTab('paste');
+        
+        // Show success message
+        show('validation-status', 'success', `✓ Template loaded: ${currentTemplateName}`);
+      }
+      break;
+      
+    case 'json-parsed':
+      // JSON was parsed
+      if (msg.success) {
+        log(`✅ ${msg.message}`);
+      } else {
+        log(`❌ Parse error: ${msg.error}`);
+      }
+      break;
+      
+    case 'diagram-generated':
+      // Diagram was created
+      if (msg.success) {
+        log(`✅ ${msg.message}`);
+      }
+      break;
+      
+    case 'progress-update':
+      log(`⏳ ${msg.message}`);
+      break;
+      
+    case 'export-ready':
+      log(`✅ Export ready: ${msg.format}`);
+      if (msg.data) {
+        const jsonStr = JSON.stringify(msg.data, null, 2);
+        log('📦 Exported data:');
+        log(jsonStr.substring(0, 500) + (jsonStr.length > 500 ? '...' : ''));
+        
+        // Download the file
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `diagram-export-${Date.now()}.${msg.format}`;
+        a.click();
+        URL.revokeObjectURL(url);
+        
+        log(`💾 Downloaded: diagram-export-${Date.now()}.${msg.format}`);
+      }
+      break;
+      
+    case 'ai-diagrams-detected':
+      hideProgress();
+      if (msg.success && msg.diagrams && msg.diagrams.length > 0) {
+        log(`✅ AI detected ${msg.diagrams.length} diagrams`);
+        aiDetectedDiagrams = msg.diagrams;
+        aiDocumentContent = msg.content;
+        
+        const aiDiagramsContainer = document.getElementById('ai-diagrams-container');
+        const aiDiagramsList = document.getElementById('ai-diagrams-list');
+        
+        if (aiDiagramsList) {
+          aiDiagramsList.innerHTML = msg.diagrams.map((diagram, index) => {
+            const confidenceClass = diagram.confidence >= 0.8 ? 'high' : (diagram.confidence >= 0.5 ? 'medium' : 'low');
+            const icon = getDiagramIcon(diagram.type);
+            
+            return `
+              <div class="diagram-card" data-diagram-id="${index}">
+                <div class="diagram-icon">${icon}</div>
+                <div class="diagram-title">${diagram.title}</div>
+                <div class="diagram-context">${diagram.description || 'No description'}</div>
+                <div class="diagram-confidence ${confidenceClass}">
+                  Confidence: ${(diagram.confidence * 100).toFixed(0)}%
+                </div>
+              </div>
+            `;
+          }).join('');
+          
+          document.querySelectorAll('.diagram-card').forEach((card, index) => {
+            card.onclick = () => selectAIDiagram(index);
+          });
+        }
+        
+        if (aiDiagramsContainer) aiDiagramsContainer.style.display = 'block';
+      } else if (msg.error) {
+        log(`❌ AI analysis error: ${msg.error}`);
+        alert('Error analyzing document: ' + msg.error);
+      } else {
+        log('⚠️ No diagrams detected');
+        alert('No diagrams detected in the document.');
+      }
+      break;
+      
+    case 'ai-prompt-loaded':
+      if (msg.success && msg.prompt) {
+        log(`✅ Prompt loaded for type: ${msg.diagramType}`);
+        const aiPrompt = document.getElementById('ai-prompt');
+        if (aiPrompt) aiPrompt.value = msg.prompt;
+      }
+      break;
+      
+    case 'ai-diagram-extracted':
+      hideProgress();
+      if (msg.success && msg.diagramData) {
+        log(`✅ Diagram extracted successfully`);
+      } else if (msg.error) {
+        log(`❌ AI extraction error: ${msg.error}`);
+        alert('Error extracting diagram: ' + msg.error);
+      }
+      break;
+      
+    case 'error':
+      log(`❌ Error: ${msg.message}`);
+      break;
+  }
+};
+
+// Switch tabs
+function switchTab(name) {
+  document.querySelectorAll('.nav-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === name);
+  });
+  document.querySelectorAll('.tab-content').forEach(c => {
+    c.classList.toggle('active', c.id === `${name}-tab`);
+  });
+}
+
+// Show validation status
+function show(id, type, message) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.className = `validation-status ${type}`;
+    const msgEl = el.querySelector('#validation-message') || el;
+    msgEl.textContent = message;
+    el.classList.remove('hidden');
+  }
+}
+
+// Hide element
+function hide(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('hidden');
+}
+
+// Show patterns
+function showPatterns(patterns) {
+  const list = document.getElementById('patterns-list');
+  const container = document.getElementById('parse-results');
+  if (list && container) {
+    list.innerHTML = patterns.map(p => 
+      `<span class="pattern-badge">${p}</span>`
+    ).join('');
+    container.classList.remove('hidden');
+  }
+}
+
+// AI Helper functions
+function selectAIDiagram(index) {
+  if (index < 0 || index >= aiDetectedDiagrams.length) return;
+  
+  aiSelectedDiagram = aiDetectedDiagrams[index];
+  log(`🎯 Selected diagram: ${aiSelectedDiagram.title}`);
+  
+  const aiDiagramsContainer = document.getElementById('ai-diagrams-container');
+  const aiGenerationSection = document.getElementById('ai-generation-section');
+  const aiSelectedDiagramName = document.getElementById('ai-selected-diagram-name');
+  const aiDiagramType = document.getElementById('ai-diagram-type');
+  
+  if (aiSelectedDiagramName) aiSelectedDiagramName.textContent = aiSelectedDiagram.title;
+  if (aiDiagramType) aiDiagramType.value = aiSelectedDiagram.type;
+  if (aiDiagramsContainer) aiDiagramsContainer.style.display = 'none';
+  if (aiGenerationSection) aiGenerationSection.style.display = 'block';
+  
+  sendMessage('ai-get-prompt', { diagramType: aiSelectedDiagram.type });
+}
+
+function getDiagramIcon(type) {
+  const icons = {
+    'service-blueprint': '🗺️',
+    'customer-journey': '🚶',
+    'user-flow': '🔄',
+    'task-flow': '📋',
+    'site-map': '🌐',
+    'experience-map': '✨'
+  };
+  return icons[type] || '📊';
+}
+
+function showProgress(message) {
+  const overlay = document.getElementById('progress-overlay');
+  const messageEl = document.getElementById('progress-message');
+  if (overlay) overlay.classList.remove('hidden');
+  if (messageEl) messageEl.textContent = message || 'Processing...';
+}
+
+function hideProgress() {
+  const overlay = document.getElementById('progress-overlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+
+// Start when DOM ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+
+log('📜 Script initialized');
+</script>
+</body>
+</html>

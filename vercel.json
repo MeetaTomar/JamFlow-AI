@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "vercel/cors-proxy-serverless.js",
+      "use": "@vercel/node"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/v1/chat/completions",
+      "dest": "vercel/cors-proxy-serverless.js"
+    }
+  ],
+  "env": {
+    "QWEN_API_KEY": "crCiP6UYWV3vKzip8KpjE7J0ptSnBrZR3nyqlQnk"
+  }
+}

@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# Build outputs
+dist/
+*.js.map
+
+# Environment variables
+.env
+.env.local
+.env.production
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+*.cache
+
+# Archives
+*.zip
+*.tar.gz
+*.rar
+
+# Auto-generated files (DO NOT EDIT - built from source)
+public/ui.html
+public/ui.css.map
+public/ui.css
+
+# Auto-generated config (DO NOT EDIT - use config.dev.ini or config.prod.ini)
+config/config.ini

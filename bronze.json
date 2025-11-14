@@ -1,0 +1,88 @@
+{
+  "flow": [
+    {
+      "id": "YES",
+      "label": "YES",
+      "type": "process",
+      "next": "DS -  Is Design System enabled?"
+    },
+    {
+      "id": "Shape with text",
+      "label": "Unlabeled",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "Bronze Deployment",
+      "label": "Bronze Deployment",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "Environment  Design QA --Resource gap--",
+      "label": "Environment  Design\nQA\n--Resource gap--",
+      "type": "process",
+      "next": "Feedback & user validation"
+    },
+    {
+      "id": "Go / No Live UI UX PM Dev",
+      "label": "Go / No Live\nUI UX PM\nDev",
+      "type": "process",
+      "next": "Shape with text"
+    },
+    {
+      "id": "Feedback & user validation",
+      "label": "Feedback & user validation",
+      "type": "process",
+      "next": "Go / No Live UI UX PM Dev"
+    },
+    {
+      "id": "DS -  Is Design System enabled?",
+      "label": "DS -  Is Design System enabled?",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "Metrics -  % Compliant",
+      "label": "Metrics -  % Compliant",
+      "type": "process",
+      "next": "Environment  Design QA --Resource gap--"
+    },
+    {
+      "id": "PM",
+      "label": "PM",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "Are you using ION Web",
+      "label": "Are you using \nION Web",
+      "type": "process",
+      "next": "YES"
+    },
+    {
+      "id": "Read the guide",
+      "label": "Read the guide",
+      "type": "process",
+      "next": "Are you using ION Web"
+    },
+    {
+      "id": "TECH",
+      "label": "TECH",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "NO",
+      "label": "NO",
+      "type": "process",
+      "next": null
+    }
+  ],
+  "metadata": {
+    "exportedAt": "2025-11-13T22:09:00.260Z",
+    "nodeCount": 13,
+    "connectionCount": 15,
+    "format": "json"
+  }
+}

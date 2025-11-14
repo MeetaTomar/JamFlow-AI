@@ -1,0 +1,84 @@
+{
+  "description": "Example Service Blueprint - Online Shopping",
+  "type": "service-blueprint",
+  "flow": [
+    {
+      "id": "cust_1",
+      "label": "[Customer] Browse Products",
+      "type": "start",
+      "next": "front_1"
+    },
+    {
+      "id": "front_1",
+      "label": "[Frontstage] Display Catalog",
+      "type": "process",
+      "next": "back_1"
+    },
+    {
+      "id": "back_1",
+      "label": "[Backstage] Load Inventory Data",
+      "type": "process",
+      "next": "proc_1"
+    },
+    {
+      "id": "proc_1",
+      "label": "[Process] Database Query",
+      "type": "process",
+      "next": "cust_2"
+    },
+    {
+      "id": "cust_2",
+      "label": "[Customer] Add to Cart",
+      "type": "process",
+      "next": "front_2"
+    },
+    {
+      "id": "front_2",
+      "label": "[Frontstage] Update Cart UI",
+      "type": "process",
+      "next": "back_2"
+    },
+    {
+      "id": "back_2",
+      "label": "[Backstage] Reserve Stock",
+      "type": "process",
+      "next": "proc_2"
+    },
+    {
+      "id": "proc_2",
+      "label": "[Process] Inventory System",
+      "type": "process",
+      "next": "cust_3"
+    },
+    {
+      "id": "cust_3",
+      "label": "[Customer] Checkout",
+      "type": "process",
+      "next": "front_3"
+    },
+    {
+      "id": "front_3",
+      "label": "[Frontstage] Payment Form",
+      "type": "process",
+      "next": "back_3"
+    },
+    {
+      "id": "back_3",
+      "label": "[Backstage] Process Payment",
+      "type": "process",
+      "next": "proc_3"
+    },
+    {
+      "id": "proc_3",
+      "label": "[Process] Payment Gateway",
+      "type": "process",
+      "next": "cust_4"
+    },
+    {
+      "id": "cust_4",
+      "label": "[Customer] Receive Confirmation",
+      "type": "end",
+      "next": null
+    }
+  ]
+}

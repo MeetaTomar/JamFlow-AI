@@ -1,0 +1,40 @@
+name: continue-dev-config
+version: 0.0.1
+schema: v1
+
+models:
+  - name: Qwen3-32B
+    provider: openai
+    model: Qwen/Qwen3-32B
+    apiBase: "https://ai-proxy.ikd.1808.aws.iongroup.net/qwen3-32b/v1"
+    defaultCompletionOptions:
+      temperature: 0.6
+      maxTokens: 4000
+    requestOptions:
+      headers:
+        x-api-key: "YOUR_API_KEY"
+      caBundlePath: "C:\\path\\to\\your\\certificate.crt"
+    roles:
+      - chat
+      - edit
+      - apply
+      - summarize
+    capabilities:
+      - tool_use
+  - name: qwen2.5-coder
+    provider: ollama
+    model: qwen2.5-coder:1.5b
+    apiBase: "https://ai-proxy.ikd.1808.aws.iongroup.net/code-completion"
+    useLegacyCompletionsEndpoint: false
+    defaultCompletionOptions:
+      temperature: 0.01
+      maxTokens: 100
+      stream: true
+    requestOptions:
+      headers:
+        x-api-key: "YOUR_API_KEY"
+      caBundlePath: "C:\\path\\to\\your\\certificate.crt"
+      extraBodyProperties:
+        keep_alive: 24h
+    roles:
+      - autocomplete
