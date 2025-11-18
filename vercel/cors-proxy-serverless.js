@@ -31,6 +31,8 @@ module.exports = async (req, res) => {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.replace('Bearer ', '');
     
+    console.log('Proxying request to Qwen API...');
+    
     // Forward request to Qwen API with x-api-key
     const response = await fetch(`${QWEN_API_URL}/v1/chat/completions`, {
       method: 'POST',
@@ -38,9 +40,12 @@ module.exports = async (req, res) => {
         'Content-Type': 'application/json',
         'x-api-key': token || API_KEY
       },
-      body: JSON.stringify(req.body)
+      body: JSON.stringify(req.body),
+      timeout: 60000 // 60 second timeout
     });
 
+    console.log('Qwen API response status:', response.status);
+    
     const data = await response.json();
     
     // Return response with CORS headers
@@ -50,7 +55,8 @@ module.exports = async (req, res) => {
     console.error('Proxy error:', error);
     return res.status(500).json({ 
       error: 'Proxy error',
-      message: error.message 
+      message: error.message,
+      stack: error.stack
     });
   }
 };

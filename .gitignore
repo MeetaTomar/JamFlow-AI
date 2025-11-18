@@ -63,3 +63,4 @@ public/ui.css
 
 # Auto-generated config (DO NOT EDIT - use config.dev.ini or config.prod.ini)
 config/config.ini
+.vercel
