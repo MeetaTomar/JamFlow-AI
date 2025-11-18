@@ -18,6 +18,9 @@ let isCombiningFlows = false; // Flag to prevent auto-generation during combine 
 // Debug drawer state
 let debugDrawerOpen = false;
 
+// Global element references (populated in init)
+let els = {};
+
 // Debug logger
 function log(msg, data) {
   const time = new Date().toLocaleTimeString();
@@ -34,6 +37,50 @@ function log(msg, data) {
     panel.appendChild(div);
     panel.scrollTop = panel.scrollHeight;
   }
+}
+
+// Lightweight syntax highlighter for JSON, SVG, and other formats
+function highlightCode(code, format) {
+  if (!code) return '';
+  
+  // Escape HTML
+  let escaped = code
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  
+  // Determine language based on format
+  if (format === 'json' || format === 'json-styled') {
+    // JSON highlighting
+    return escaped.replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+      function (match) {
+        let cls = 'hljs-number';
+        if (/^"/.test(match)) {
+          cls = /:$/.test(match) ? 'hljs-attr' : 'hljs-string';
+        } else if (/true|false/.test(match)) {
+          cls = 'hljs-literal';
+        } else if (/null/.test(match)) {
+          cls = 'hljs-literal';
+        }
+        return '<span class="' + cls + '">' + match + '</span>';
+      }
+    );
+  } else if (format === 'svg') {
+    // SVG/XML highlighting
+    return escaped.replace(
+      /(&lt;\/?[\w-]+)|(&gt;)|([\w-]+)=|("[\s\S]*?")/g,
+      function (match) {
+        if (/^&lt;/.test(match)) return '<span class="hljs-tag">' + match + '</span>';
+        if (/^&gt;/.test(match)) return '<span class="hljs-tag">' + match + '</span>';
+        if (/=$/.test(match)) return '<span class="hljs-attr">' + match + '</span>';
+        if (/^"/.test(match)) return '<span class="hljs-string">' + match + '</span>';
+        return match;
+      }
+    );
+  }
+  
+  return escaped;
 }
 
 // Debug drawer toggle
@@ -56,8 +103,8 @@ function toggleDebugDrawer() {
 function init() {
   log('🎯 Initializing plugin UI');
   
-  // Get all elements
-  const els = {
+  // Get all elements (assign to global els)
+  els = {
     // Paste tab
     clearBtn: document.getElementById('clear-btn'),
     validateBtn: document.getElementById('validate-btn'),
@@ -75,6 +122,10 @@ function init() {
     
     // Export tab
     exportBtn: document.getElementById('exportBtn'),
+    exportFormat: document.getElementById('exportFormat'),
+    exportPreview: document.getElementById('exportPreview'),
+    exportPreviewCode: document.getElementById('exportPreviewCode'),
+    copyPreviewBtn: document.getElementById('copyPreviewBtn'),
     
     // AI Extract tab
     aiFileUpload: document.getElementById('ai-file-upload'),
@@ -257,6 +308,69 @@ function init() {
     };
   }
   
+  // Export tab - Format change for preview
+  if (els.exportFormat) {
+    els.exportFormat.onchange = () => {
+      const format = els.exportFormat.value;
+      if (format && format !== '') {
+        log('📄 Export format changed: ' + format);
+        sendMessage('get-export-preview', { format });
+      } else {
+        log('📄 Format selector reset to default');
+      }
+    };
+  }
+  
+  // Export tab - Copy preview button
+  if (els.copyPreviewBtn) {
+    els.copyPreviewBtn.onclick = () => {
+      if (els.exportPreviewCode && els.exportPreviewCode.textContent) {
+        try {
+          const text = els.exportPreviewCode.textContent;
+          
+          // Try modern clipboard API first
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text)
+              .then(() => {
+                log('✅ Copied via clipboard API');
+                showSnackbar('Copied to clipboard!', 'success');
+              })
+              .catch(() => {
+                // Fallback: create temporary textarea for execCommand
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                log('✅ Copied via execCommand');
+                showSnackbar('Copied to clipboard!', 'success');
+              });
+          } else {
+            // Fallback: create temporary textarea for execCommand
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            log('✅ Copied via execCommand');
+            showSnackbar('Copied to clipboard!', 'success');
+          }
+        } catch (err) {
+          log('💥 Copy failed: ' + err.message);
+          showSnackbar('Failed to copy', 'error');
+        }
+      } else {
+        showSnackbar('Nothing to copy', 'info');
+      }
+    };
+  }
+  
   // AI Extract tab - Upload button
   if (els.aiUploadBtn) {
     els.aiUploadBtn.onclick = () => {
@@ -327,7 +441,7 @@ function init() {
   
   // AI Extract tab - Generate button
   if (els.aiGenerateBtn) {
-    els.aiGenerateBtn.onclick = () => {
+    els.aiGenerateBtn.onclick = async () => {
       if (!aiSelectedDiagram || !aiDocumentContent) {
         log('💥 No diagram selected or document content missing');
         return;
@@ -341,15 +455,44 @@ function init() {
       
       log('✨ Generating diagram: ' + aiSelectedDiagram.title);
       log(`🎨 Layout direction: ${layoutDirection}`);
-      showProgress('Extracting diagram with AI...');
       
-      sendMessage('ai-extract-diagram', {
-        content: aiDocumentContent,
-        diagramType: diagramType,
-        customPrompt: '',
-        diagramId: aiSelectedDiagram.id,
-        layoutDirection: layoutDirection
-      });
+      // Check if Creative Mode selected
+      if (diagramType === 'creative-mode') {
+        log('🎨 CREATIVE MODE: Starting two-phase generation');
+        await generateCreativeModeDiagram(aiSelectedDiagram, aiDocumentContent, layoutDirection);
+      } else {
+        // Standard single-phase extraction
+        showProgress('Extracting diagram with AI...');
+        
+        // Get type-specific guidance
+        const typeGuidance = getTypeSpecificGuidance(diagramType, aiSelectedDiagram.title);
+        
+        // Build focused extraction prompt with type guidance
+        const focusPrompt = `CRITICAL: Extract ONLY the diagram titled "${aiSelectedDiagram.title}".
+Description: "${aiSelectedDiagram.description}"
+
+TARGET FORMAT: ${diagramType}
+${typeGuidance}
+
+DOCUMENT CONTENT:
+{DOCUMENT_CONTENT}
+
+INSTRUCTIONS:
+1. Focus ONLY on content related to "${aiSelectedDiagram.title}"
+2. Ignore all other diagrams, flows, or sections in the document
+3. Extract in ${diagramType} format with proper JSON structure
+4. Follow the exact schema for ${diagramType} diagrams`;
+        
+        sendMessage('ai-extract-diagram', {
+          content: aiDocumentContent,
+          diagramType: diagramType,
+          customPrompt: focusPrompt,
+          diagramId: aiSelectedDiagram.id,
+          layoutDirection: layoutDirection,
+          diagramTitle: aiSelectedDiagram.title,
+          diagramDescription: aiSelectedDiagram.description
+        });
+      }
     };
   }
   
@@ -392,7 +535,12 @@ function init() {
   
   // Diagram type selector options
   document.querySelectorAll('.diagram-type-option').forEach(option => {
-    option.addEventListener('click', () => {
+    option.addEventListener('click', (e) => {
+      // Don't trigger if clicking on the select or its options
+      if (e.target.tagName === 'SELECT' || e.target.tagName === 'OPTION' || 
+          e.target.closest('select') || e.target.id === 'combine-layout-direction-container') {
+        return;
+      }
       selectCombineDiagramType(option.dataset.type);
     });
   });
@@ -434,9 +582,19 @@ function validateJSON(input) {
     log('✅ Valid JSON');
     sendMessage('parse-json', { json: parsed });
     show('validation-status', 'success', '✓ Valid JSON');
+    
+    // Track validation success
+    if (window.Analytics) {
+      window.Analytics.trackFeatureUsage('json_validation', { source: 'paste', success: true });
+    }
   } catch (e) {
     log('💥 Invalid JSON: ' + e.message);
     show('validation-status', 'error', 'Invalid JSON: ' + e.message);
+    
+    // Track validation failure
+    if (window.Analytics) {
+      window.Analytics.trackError('json_validation_failed', { source: 'paste', error: e.message });
+    }
   }
 }
 
@@ -457,6 +615,15 @@ function generateDiagram(input) {
     log(`📊 Sending parsed data: ${JSON.stringify(parsed).substring(0, 100)}...`);
     
     sendMessage('generate-diagram', { input: parsed, templateName: currentTemplateName });
+    
+    // Track diagram generation
+    if (window.Analytics) {
+      window.Analytics.trackDiagramGeneration(
+        parsed.type || 'unknown',
+        'paste',
+        { templateName: currentTemplateName, jsonLength: json.length }
+      );
+    }
   } catch (e) {
     log('❌ Invalid JSON: ' + e.message);
     show('validation-status', 'error', 'Invalid JSON');
@@ -498,6 +665,15 @@ function generateDiagramFromText(jsonText) {
     log(`📊 Sending parsed data: ${JSON.stringify(parsed).substring(0, 100)}...`);
     
     sendMessage('generate-diagram', { input: parsed, templateName: currentTemplateName });
+    
+    // Track diagram generation from upload
+    if (window.Analytics) {
+      window.Analytics.trackDiagramGeneration(
+        parsed.type || 'unknown',
+        'upload',
+        { templateName: currentTemplateName, jsonLength: jsonText.length }
+      );
+    }
   } catch (e) {
     log('❌ Invalid JSON: ' + e.message);
     show('upload-validation-status', 'error', 'Invalid JSON: ' + e.message);
@@ -596,6 +772,16 @@ window.onmessage = (event) => {
       if (msg.success) {
         log(`✅ ${msg.message}`);
         showSnackbar(msg.message, 'success');
+        
+        // Auto-refresh export preview if user is on export page with valid format
+        const exportPage = document.getElementById('export-page');
+        if (exportPage && !exportPage.classList.contains('hidden')) {
+          const format = els.exportFormat ? els.exportFormat.value : '';
+          if (format && format !== '') {
+            log('📄 Auto-refreshing export preview after diagram generation');
+            sendMessage('get-export-preview', { format });
+          }
+        }
       }
       break;
       
@@ -620,6 +806,33 @@ window.onmessage = (event) => {
         URL.revokeObjectURL(url);
         
         log(`💾 Downloaded: diagram-export-${Date.now()}.${msg.format}`);
+      }
+      break;
+      
+    case 'export-preview':
+      log(`📥 Export preview received - success: ${msg.success}, hasData: ${!!msg.data}, hasError: ${!!msg.error}`);
+      if (els.exportPreviewCode) {
+        if (msg.success && msg.data) {
+          const previewText = typeof msg.data === 'string' 
+            ? msg.data 
+            : JSON.stringify(msg.data, null, 2);
+          
+          // Get current format from dropdown
+          const format = els.exportFormat ? els.exportFormat.value : 'json';
+          
+          // Apply syntax highlighting based on format
+          const highlighted = highlightCode(previewText, format);
+          els.exportPreviewCode.innerHTML = highlighted;
+          
+          log(`✅ Export preview updated (${previewText.length} chars)`);
+        } else if (msg.error) {
+          els.exportPreviewCode.textContent = `Error: ${msg.error}`;
+          log(`❌ Export preview error: ${msg.error}`);
+        } else {
+          log(`⚠️ Export preview - no data or error in message`);
+        }
+      } else {
+        log(`❌ Export preview code element not found!`);
       }
       break;
       
@@ -670,6 +883,28 @@ window.onmessage = (event) => {
       } else {
         log('⚠️ No diagrams detected');
         showSnackbar('No diagrams detected in the document.', 'warning');
+      }
+      break;
+      
+    case 'creative-type-selected':
+      log('🎨 CREATIVE MODE PHASE 1: Type selection received', msg);
+      if (msg.success) {
+        log(`✅ AI chose: ${msg.chosenType} (confidence: ${msg.confidence})`);
+        log(`💡 Reasoning: ${msg.reasoning}`);
+        
+        // Store the type selection for Phase 2
+        window.creativeTypeSelection = {
+          chosenType: msg.chosenType,
+          reasoning: msg.reasoning,
+          confidence: msg.confidence
+        };
+        
+        // Trigger Phase 2 event
+        window.dispatchEvent(new CustomEvent('creative-type-ready'));
+      } else {
+        log(`❌ Creative Mode Phase 1 failed: ${msg.error}`);
+        showSnackbar(`Failed to analyze content: ${msg.error}`, 'error');
+        hideProgress();
       }
       break;
       
@@ -807,6 +1042,73 @@ function showPatterns(patterns) {
 }
 
 // AI Helper functions
+async function generateCreativeModeDiagram(diagram, documentContent, layoutDirection) {
+  log('🎨 CREATIVE MODE: Starting two-phase generation');
+  showProgress('Phase 1: Analyzing content to choose diagram type...');
+  
+  try {
+    // Phase 1: Analyze and choose type
+    const typeSelection = await new Promise((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        reject(new Error('Timeout analyzing content'));
+      }, 30000);
+      
+      const phaseHandler = () => {
+        clearTimeout(timeoutId);
+        window.removeEventListener('creative-type-ready', phaseHandler);
+        resolve(window.creativeTypeSelection);
+      };
+      
+      window.addEventListener('creative-type-ready', phaseHandler);
+      
+      // Build focus prompt for analysis
+      const analysisContent = `DIAGRAM TO ANALYZE: "${diagram.title}"
+Description: "${diagram.description}"
+
+DOCUMENT CONTENT:
+${documentContent}`;
+      
+      sendMessage('creative-mode-analyze', {
+        content: analysisContent
+      });
+    });
+    
+    log(`✅ Phase 1 complete: AI chose ${typeSelection.chosenType}`);
+    showProgress(`Phase 2: Generating ${typeSelection.chosenType} diagram...`, 
+                `AI selected: ${typeSelection.chosenType} (${Math.round(typeSelection.confidence * 100)}% confidence)`);
+    
+    // Phase 2: Generate with chosen type
+    const focusPrompt = `CRITICAL: Extract ONLY the diagram titled "${diagram.title}".
+Description: "${diagram.description}"
+
+AI ANALYSIS: This content is best represented as a ${typeSelection.chosenType}.
+Reasoning: ${typeSelection.reasoning}
+
+DOCUMENT CONTENT:
+{DOCUMENT_CONTENT}
+
+INSTRUCTIONS:
+1. Focus ONLY on content related to "${diagram.title}"
+2. Generate as ${typeSelection.chosenType} with proper schema
+3. Ignore all other diagrams or sections`;
+    
+    sendMessage('ai-extract-diagram', {
+      content: documentContent,
+      diagramType: typeSelection.chosenType,
+      customPrompt: focusPrompt,
+      diagramId: diagram.id,
+      layoutDirection: layoutDirection,
+      diagramTitle: diagram.title,
+      diagramDescription: diagram.description
+    });
+    
+  } catch (error) {
+    log(`❌ Creative Mode failed: ${error.message}`);
+    showSnackbar(`Creative Mode failed: ${error.message}`, 'error');
+    hideProgress();
+  }
+}
+
 function selectAIDiagram(index) {
   if (index < 0 || index >= aiDetectedDiagrams.length) return;
   
@@ -1074,6 +1376,11 @@ log(`✅ Minimized nav items initialized: ${document.querySelectorAll('.minimize
 function switchPage(pageName) {
   log(`🔄 Switching to page: ${pageName}`);
   
+  // Track page view
+  if (window.Analytics) {
+    window.Analytics.trackPageView(pageName);
+  }
+  
   // If minimized, expand the plugin first
   const app = document.getElementById('app');
   if (app && app.classList.contains('minimized')) {
@@ -1101,6 +1408,17 @@ function switchPage(pageName) {
     selectedPage.classList.remove('hidden');
     selectedPage.classList.add('active');
     log(`  ✅ Showing: ${pageId}`);
+    
+    // If switching to export page, only load preview if a format is selected
+    if (pageName === 'export' && els.exportFormat) {
+      const format = els.exportFormat.value;
+      if (format && format !== '') {
+        log(`📄 Auto-loading export preview for format: ${format}`);
+        sendMessage('get-export-preview', { format });
+      } else {
+        log(`📄 Export page loaded - waiting for format selection`);
+      }
+    }
   } else {
     log(`  ❌ Page not found: ${pageId}`);
   }
@@ -1136,6 +1454,11 @@ function toggleTemplatePrompt(templateId) {
     promptSection.classList.remove('hidden');
     expandBtn.classList.add('expanded');
     log(`📖 Expanded prompt for: ${templateId}`);
+    
+    // Track template prompt viewed
+    if (window.Analytics) {
+      window.Analytics.trackTemplateAction(templateId, 'prompt_viewed');
+    }
   } else {
     promptSection.classList.add('hidden');
     expandBtn.classList.remove('expanded');
@@ -1211,6 +1534,14 @@ function generateFromTemplate(templateId) {
   log(`📝 Custom prompt length: ${customPrompt.length} characters`);
   if (flowTypes.includes(templateId)) {
     log(`🎨 Layout direction: ${layoutDirection}`);
+  }
+  
+  // Track template generation
+  if (window.Analytics) {
+    window.Analytics.trackTemplateAction(templateId, 'generated', {
+      promptLength: customPrompt.length,
+      layoutDirection: flowTypes.includes(templateId) ? layoutDirection : undefined
+    });
   }
   
   // Stay on templates page - don't switch pages
@@ -1697,6 +2028,180 @@ function cancelCombineConvert() {
   if (combineFlowsContainer) combineFlowsContainer.classList.remove('hidden');
 }
 
+// Helper: Get type-specific extraction guidance
+function getTypeSpecificGuidance(diagramType, diagramTitle) {
+  const guidance = {
+    'customer-journey': `
+STRUCTURE: "phases" array at ROOT level (NO "data" wrapper)
+REQUIRED FIELDS per phase:
+- name: Phase name
+- actions: Array of customer actions
+- thoughts: Array of customer thoughts/questions  
+- emotions: Array of emotions (["happy", "frustrated"])
+- touchpoints: Array of interaction points
+- painPoints: Array of customer pain points
+- opportunities: Array of improvement opportunities
+
+EXAMPLE:
+{
+  "type": "customer-journey",
+  "title": "Customer Onboarding Journey",
+  "description": "...",
+  "phases": [
+    {
+      "name": "Discovery",
+      "actions": ["Search online", "Ask friends"],
+      "thoughts": ["What options exist?"],
+      "emotions": ["curious", "overwhelmed"],
+      "touchpoints": ["Website", "Social media"],
+      "painPoints": ["Too many choices"],
+      "opportunities": ["Better filtering"]
+    }
+  ]
+}`,
+    
+    'experience-map': `
+STRUCTURE: "phases" array at ROOT level (NO "data" wrapper)
+REQUIRED FIELDS per phase:
+- name: Phase name
+- actions: Array of user actions
+- thoughts: Array of user thoughts
+- emotions: String emotion (excited/anxious/satisfied)
+- touchpoints: Array of touchpoints/channels
+- painPoints: Array of friction points
+- opportunities: Array of improvement areas
+
+EXAMPLE:
+{
+  "type": "experience-map",
+  "title": "User Experience Map",
+  "description": "...",
+  "phases": [
+    {
+      "name": "Onboarding",
+      "actions": ["Sign up", "Complete profile"],
+      "thoughts": ["Is this secure?", "Will this take long?"],
+      "emotions": "cautious",
+      "touchpoints": ["Web app", "Email"],
+      "painPoints": ["Long form", "Unclear requirements"],
+      "opportunities": ["Progressive disclosure", "Helpful tooltips"]
+    }
+  ]
+}`,
+    
+    'service-blueprint': `
+STRUCTURE: "swimlanes" array at ROOT level (NO "data" wrapper)
+REQUIRED FIELDS per swimlane:
+- lane: Lane name
+- customerActions: Array of customer actions
+- frontstageActions: Array of visible employee actions
+- backstageActions: Array of invisible employee actions
+- supportProcesses: Array of support/infrastructure processes
+
+REQUIRED LANES (in this order):
+1. Customer Actions
+2. Frontstage
+3. Backstage
+4. Support Processes
+
+EXAMPLE:
+{
+  "type": "service-blueprint",
+  "title": "Service Blueprint",
+  "description": "...",
+  "swimlanes": [
+    {
+      "lane": "Customer Actions",
+      "customerActions": ["Browse menu", "Place order"],
+      "frontstageActions": [],
+      "backstageActions": [],
+      "supportProcesses": []
+    },
+    {
+      "lane": "Frontstage",
+      "customerActions": [],
+      "frontstageActions": ["Take order", "Serve food"],
+      "backstageActions": [],
+      "supportProcesses": []
+    }
+  ]
+}`,
+    
+    'user-flow': `
+STRUCTURE: "userFlow" array inside "data" object
+REQUIRED FIELDS per node:
+- id: Node ID (string)
+- label: Node description
+- type: "start" | "screen" | "process" | "decision" | "end"
+- next: Next node ID (string) OR decision object OR null
+
+EXAMPLE:
+{
+  "type": "user-flow",
+  "title": "User Flow",
+  "description": "...",
+  "data": {
+    "userFlow": [
+      {"id": "1", "label": "User lands on homepage", "type": "start", "next": "2"},
+      {"id": "2", "label": "Click sign up", "type": "decision", "next": {"Has account": "3", "New user": "4"}},
+      {"id": "3", "label": "Login", "type": "screen", "next": "5"},
+      {"id": "4", "label": "Complete signup form", "type": "process", "next": "5"},
+      {"id": "5", "label": "Dashboard", "type": "end", "next": null}
+    ]
+  }
+}`,
+    
+    'task-flow': `
+STRUCTURE: "taskFlow" array inside "data" object (LINEAR, NO decisions)
+REQUIRED FIELDS per node:
+- id: Node ID (string)
+- label: Task description
+- type: "start" | "action" | "end"
+- next: Next node ID (string) OR null for end
+
+CRITICAL: Task flows are LINEAR - no branching or decision nodes!
+
+EXAMPLE:
+{
+  "type": "task-flow",
+  "title": "Task Flow",
+  "description": "...",
+  "data": {
+    "taskFlow": [
+      {"id": "1", "label": "Open application", "type": "start", "next": "2"},
+      {"id": "2", "label": "Enter credentials", "type": "action", "next": "3"},
+      {"id": "3", "label": "Submit login", "type": "end", "next": null}
+    ]
+  }
+}`,
+    
+    'site-map': `
+STRUCTURE: "siteMap" array inside "data" object (hierarchical)
+REQUIRED FIELDS per page:
+- id: Page ID (string)
+- label: Page name/label
+- type: "page"
+- parent: Parent page ID (string) OR null for root
+- children: Array of child page IDs
+
+EXAMPLE:
+{
+  "type": "site-map",
+  "title": "Site Map",
+  "description": "...",
+  "data": {
+    "siteMap": [
+      {"id": "home", "label": "Home", "type": "page", "parent": null, "children": ["about", "products"]},
+      {"id": "about", "label": "About Us", "type": "page", "parent": "home", "children": []},
+      {"id": "products", "label": "Products", "type": "page", "parent": "home", "children": ["product1", "product2"]}
+    ]
+  }
+}`
+  };
+  
+  return guidance[diagramType] || `Extract as ${diagramType} with proper JSON structure.`;
+}
+
 // Generate combined diagram with selected type
 async function generateCombinedDiagram() {
   log('🔗 Generating combined diagram as type:', selectedCombineDiagramType);
@@ -1716,10 +2221,18 @@ async function generateCombinedDiagram() {
     // Extract all flows SEQUENTIALLY to avoid rate limits
     const extractedFlows = [];
     
+    // Determine the extraction type: use TARGET type for combining (unless creative mode)
+    // This ensures all extracted flows have the same JSON structure as the target
+    const extractionType = selectedCombineDiagramType === 'creative-mode' 
+      ? 'user-flow' // Default to user-flow for creative mode (will be converted later)
+      : selectedCombineDiagramType; // Use target type for all extractions
+    
+    log(`🎯 Extraction strategy: Using ${extractionType} format for all flows (target: ${selectedCombineDiagramType})`);
+    
     for (let i = 0; i < flowDiagrams.length; i++) {
       const diagram = flowDiagrams[i];
       
-      log(`📤 Extracting flow ${i + 1}/${flowDiagrams.length}: ${diagram.title}`);
+      log(`📤 Extracting flow ${i + 1}/${flowDiagrams.length}: ${diagram.title} as ${extractionType}`);
       
       const flowData = await new Promise((resolve, reject) => {
         const timeoutId = setTimeout(() => {
@@ -1741,16 +2254,37 @@ async function generateCombinedDiagram() {
         
         window.addEventListener('message', messageHandler);
         
+        // Build type-specific focus prompt
+        const typeGuidance = getTypeSpecificGuidance(extractionType, diagram.title);
+        
+        const focusPrompt = `CRITICAL: Extract ONLY the diagram titled "${diagram.title}".
+Description: "${diagram.description}"
+
+TARGET FORMAT: ${extractionType}
+${typeGuidance}
+
+DOCUMENT CONTENT:
+{DOCUMENT_CONTENT}
+
+INSTRUCTIONS:
+1. Focus ONLY on content related to "${diagram.title}"
+2. Ignore all other diagrams, flows, or sections in the document
+3. Extract in ${extractionType} format with proper JSON structure
+4. Follow the exact schema for ${extractionType} diagrams`;
+        
         sendMessage('ai-extract-diagram', {
           content: aiDocumentContent,
-          diagramType: diagram.type,
-          diagramId: diagram.id
+          diagramType: extractionType, // Use target type, not source type!
+          diagramId: diagram.id,
+          customPrompt: focusPrompt,
+          diagramTitle: diagram.title,
+          diagramDescription: diagram.description
         });
       });
       
       extractedFlows.push({
         title: diagram.title,
-        type: diagram.type,
+        type: extractionType, // Store the extraction type (target format), not original source type
         data: flowData
       });
       
@@ -1775,10 +2309,62 @@ async function generateCombinedDiagram() {
     
     log(`🎨 Layout direction: ${layoutDirection}`);
     
-    // Send to backend for AI combination and wait for response
-    showProgress('Combining flows with AI...');
+    let combinedDiagram;
+    let finalDiagramType = selectedCombineDiagramType;
     
-    const combinedDiagram = await new Promise((resolve, reject) => {
+    // TWO-PHASE CREATIVE MODE: If target is creative-mode, first analyze to choose type
+    if (selectedCombineDiagramType === 'creative-mode') {
+      log('🎨 CREATIVE MODE: Starting two-phase workflow for combined flows');
+      
+      // PHASE 1: Analyze combined flows to choose best diagram type
+      showProgress('Phase 1: Analyzing combined flows to choose best diagram type...');
+      
+      // Build combined content for analysis
+      const combinedContent = extractedFlows.map((flow, idx) => 
+        `=== Flow ${idx + 1}: ${flow.title} (${flow.type}) ===\n${JSON.stringify(flow.data, null, 2)}`
+      ).join('\n\n');
+      
+      const typeSelection = await new Promise((resolve, reject) => {
+        const timeoutId = setTimeout(() => {
+          reject(new Error('Timeout during type selection'));
+        }, 30000);
+        
+        const handler = (event) => {
+          const msg = event.data.pluginMessage;
+          if (msg.type === 'creative-type-selected' && msg.diagramId === 'combined-flow') {
+            clearTimeout(timeoutId);
+            window.removeEventListener('message', handler);
+            if (msg.success) {
+              resolve(msg.typeSelection);
+            } else {
+              reject(new Error(msg.error || 'Failed to select type'));
+            }
+          }
+        };
+        
+        window.addEventListener('message', handler);
+        
+        sendMessage('creative-mode-analyze', {
+          content: combinedContent,
+          diagramId: 'combined-flow',
+          context: `Analyzing ${extractedFlows.length} combined flows`
+        });
+      });
+      
+      log(`✅ PHASE 1 COMPLETE: AI chose ${typeSelection.chosenType} (confidence: ${typeSelection.confidence})`);
+      log(`💡 Reasoning: ${typeSelection.reasoning}`);
+      
+      finalDiagramType = typeSelection.chosenType;
+      
+      // PHASE 2: Generate with chosen type
+      showProgress(`Phase 2: Generating ${finalDiagramType} diagram from combined flows...`);
+    } else {
+      // Standard single-phase for non-creative modes
+      showProgress('Combining flows with AI...');
+    }
+    
+    // Send to backend for AI combination and wait for response
+    combinedDiagram = await new Promise((resolve, reject) => {
       const timeoutId = setTimeout(() => {
         reject(new Error('Timeout combining flows'));
       }, 60000); // 60 second timeout for combining
@@ -1800,7 +2386,7 @@ async function generateCombinedDiagram() {
       
       sendMessage('combine-and-convert-flows', {
         flows: extractedFlows,
-        targetType: selectedCombineDiagramType,
+        targetType: finalDiagramType, // Use chosen type for creative mode, or original selection
         customPrompt: customPrompt,
         layoutDirection: layoutDirection
       });
@@ -1820,7 +2406,12 @@ async function generateCombinedDiagram() {
     // Reset state and show success
     isCombiningFlows = false;
     hideProgress();
-    showSnackbar(`Successfully combined ${extractedFlows.length} flows into ${selectedCombineDiagramType}!`, 'success');
+    
+    const successMessage = selectedCombineDiagramType === 'creative-mode' 
+      ? `Successfully combined ${extractedFlows.length} flows into ${finalDiagramType} (AI-selected)!`
+      : `Successfully combined ${extractedFlows.length} flows into ${selectedCombineDiagramType}!`;
+    
+    showSnackbar(successMessage, 'success');
     
     // Return to diagrams list
     cancelCombineConvert();

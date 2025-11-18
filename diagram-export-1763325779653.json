@@ -1,0 +1,187 @@
+{
+  "flow": [
+    {
+      "id": "1",
+      "label": "Launch App",
+      "type": "start",
+      "next": "2"
+    },
+    {
+      "id": "2",
+      "label": "Check if user is logged in",
+      "type": "decision",
+      "next": {
+        "LOGGED_IN": "15",
+        "NOT_LOGGED_IN": "3"
+      }
+    },
+    {
+      "id": "3",
+      "label": "Display login screen",
+      "type": "process",
+      "next": "4"
+    },
+    {
+      "id": "4",
+      "label": "Is this a returning user?",
+      "type": "decision",
+      "next": {
+        "RETURNING_USER": "5",
+        "NEW_USER": "20"
+      }
+    },
+    {
+      "id": "5",
+      "label": "Is biometric authentication available?",
+      "type": "decision",
+      "next": {
+        "YES": "6",
+        "NO": "8"
+      }
+    },
+    {
+      "id": "6",
+      "label": "Prompt for fingerprint/face ID",
+      "type": "process",
+      "next": "7"
+    },
+    {
+      "id": "7",
+      "label": "Biometric authentication successful?",
+      "type": "decision",
+      "next": {
+        "SUCCESS": "15",
+        "FAIL": "8"
+      }
+    },
+    {
+      "id": "8",
+      "label": "Enter email and password",
+      "type": "process",
+      "next": "9"
+    },
+    {
+      "id": "9",
+      "label": "Select 'Remember me' option?",
+      "type": "decision",
+      "next": {
+        "YES": "10",
+        "NO": "11"
+      }
+    },
+    {
+      "id": "10",
+      "label": "Save user credentials for future login",
+      "type": "process",
+      "next": "11"
+    },
+    {
+      "id": "11",
+      "label": "Tap Login button",
+      "type": "process",
+      "next": "12"
+    },
+    {
+      "id": "12",
+      "label": "Check network connection",
+      "type": "decision",
+      "next": {
+        "CONNECTED": "13",
+        "NOT_CONNECTED": "19"
+      }
+    },
+    {
+      "id": "13",
+      "label": "Validate credentials",
+      "type": "decision",
+      "next": {
+        "VALID": "14",
+        "INVALID": "17"
+      }
+    },
+    {
+      "id": "14",
+      "label": "Check if account is locked",
+      "type": "decision",
+      "next": {
+        "LOCKED": "18",
+        "UNLOCKED": "15"
+      }
+    },
+    {
+      "id": "15",
+      "label": "Display home screen",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "16",
+      "label": "Enter email for password reset",
+      "type": "process",
+      "next": "17"
+    },
+    {
+      "id": "17",
+      "label": "Show error message",
+      "type": "process",
+      "next": "18"
+    },
+    {
+      "id": "18",
+      "label": "Display account locked screen",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "19",
+      "label": "Display network error message",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "20",
+      "label": "Navigate to signup flow",
+      "type": "process",
+      "next": "21"
+    },
+    {
+      "id": "21",
+      "label": "Enter email, username, and password",
+      "type": "process",
+      "next": "22"
+    },
+    {
+      "id": "22",
+      "label": "Confirm password matches",
+      "type": "decision",
+      "next": {
+        "MATCH": "23",
+        "NO_MATCH": "24"
+      }
+    },
+    {
+      "id": "23",
+      "label": "Create new account",
+      "type": "process",
+      "next": "25"
+    },
+    {
+      "id": "24",
+      "label": "Show password mismatch error",
+      "type": "process",
+      "next": "21"
+    },
+    {
+      "id": "25",
+      "label": "Display welcome screen",
+      "type": "end",
+      "next": null
+    }
+  ],
+  "metadata": {
+    "exportedAt": "2025-11-16T20:42:59.640Z",
+    "nodeCount": 25,
+    "connectionCount": 30,
+    "format": "json"
+  }
+}

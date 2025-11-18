@@ -1,0 +1,28 @@
+{
+  "flow": [
+    {
+      "id": "type: error",
+      "label": "type: error",
+      "type": "start",
+      "next": "message: This diagram contains [branches/roles/de"
+    },
+    {
+      "id": "message: This diagram contains [branches/roles/de",
+      "label": "message: This diagram contains [branches/roles/de",
+      "type": "start",
+      "next": "suggestedType: user-flow"
+    },
+    {
+      "id": "suggestedType: user-flow",
+      "label": "suggestedType: user-flow",
+      "type": "start",
+      "next": null
+    }
+  ],
+  "metadata": {
+    "exportedAt": "2025-11-15T16:54:51.024Z",
+    "nodeCount": 3,
+    "connectionCount": 2,
+    "format": "json"
+  }
+}

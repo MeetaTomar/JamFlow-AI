@@ -1,0 +1,310 @@
+{
+  "flow": [
+    {
+      "id": "1",
+      "label": "User identifies input method",
+      "type": "decision",
+      "next": {
+        "New order button": "2",
+        "In-line dropdowns": "3",
+        "Spreadsheet": "4",
+        "Templates": "5"
+      }
+    },
+    {
+      "id": "2",
+      "label": "Click New order button to open FX Quote Request widget",
+      "type": "process",
+      "next": "6"
+    },
+    {
+      "id": "3",
+      "label": "Use in-line dropdowns to add new orders (blank row at top/bottom of blotter)",
+      "type": "process",
+      "next": "6"
+    },
+    {
+      "id": "4",
+      "label": "Use spreadsheet input method (separate story)",
+      "type": "process",
+      "next": "6"
+    },
+    {
+      "id": "5",
+      "label": "Use templates (separate story)",
+      "type": "process",
+      "next": "6"
+    },
+    {
+      "id": "6",
+      "label": "System sorts orders into appropriate aggregation group",
+      "type": "process",
+      "next": "7"
+    },
+    {
+      "id": "7",
+      "label": "Review default aggregation logic",
+      "type": "process",
+      "next": "8"
+    },
+    {
+      "id": "8",
+      "label": "Check aggregation configuration: Net, Gross, or None",
+      "type": "decision",
+      "next": {
+        "Net": "9",
+        "Gross": "10",
+        "None": "11"
+      }
+    },
+    {
+      "id": "9",
+      "label": "Apply Net aggregation logic (orders in net group)",
+      "type": "process",
+      "next": "12"
+    },
+    {
+      "id": "10",
+      "label": "Apply Gross aggregation logic (buy/sell in different groups)",
+      "type": "process",
+      "next": "12"
+    },
+    {
+      "id": "11",
+      "label": "Apply None aggregation (orders appear sequentially)",
+      "type": "process",
+      "next": "12"
+    },
+    {
+      "id": "12",
+      "label": "Manage aggregate groups",
+      "type": "process",
+      "next": "13"
+    },
+    {
+      "id": "13",
+      "label": "Select orders to net together manually",
+      "type": "process",
+      "next": "14"
+    },
+    {
+      "id": "14",
+      "label": "Check business need for manual netting (SME users)",
+      "type": "decision",
+      "next": {
+        "Yes": "15",
+        "No": "12"
+      }
+    },
+    {
+      "id": "15",
+      "label": "Select orders to un-net from group",
+      "type": "process",
+      "next": "16"
+    },
+    {
+      "id": "16",
+      "label": "Check business need for un-netting (SME users)",
+      "type": "decision",
+      "next": {
+        "Yes": "17",
+        "No": "12"
+      }
+    },
+    {
+      "id": "17",
+      "label": "Create multiple groups with same configuration (same CCY pair, value date)",
+      "type": "process",
+      "next": "18"
+    },
+    {
+      "id": "18",
+      "label": "Check business need for multiple groups (SME users)",
+      "type": "decision",
+      "next": {
+        "Yes": "19",
+        "No": "12"
+      }
+    },
+    {
+      "id": "19",
+      "label": "Maintain hybrid view with net, gross, and non-aggregated orders",
+      "type": "process",
+      "next": "20"
+    },
+    {
+      "id": "20",
+      "label": "Design blotter layout to distinguish summary rows (indentation like FXALL, BBG)",
+      "type": "process",
+      "next": "21"
+    },
+    {
+      "id": "21",
+      "label": "Configure fields/columns in specified order: Account, Currency pair, Product, Direction, Amount, Currency, Value date, Rate, Spot rate, Forward points, All-in",
+      "type": "process",
+      "next": "22"
+    },
+    {
+      "id": "22",
+      "label": "Enable group-level selection via checkbox",
+      "type": "process",
+      "next": "23"
+    },
+    {
+      "id": "23",
+      "label": "Auto-select orders when group is selected for pricing",
+      "type": "process",
+      "next": "24"
+    },
+    {
+      "id": "24",
+      "label": "Allow multiple group selections for pricing",
+      "type": "process",
+      "next": "25"
+    },
+    {
+      "id": "25",
+      "label": "Allow de-selecting orders from group (adjusts notional amount)",
+      "type": "process",
+      "next": "26"
+    },
+    {
+      "id": "26",
+      "label": "Design order row operations: Editing (spreadsheet style), Type-search dropdown",
+      "type": "process",
+      "next": "27"
+    },
+    {
+      "id": "27",
+      "label": "Provide individual order options: Get quote, Delete, Duplicate",
+      "type": "process",
+      "next": "28"
+    },
+    {
+      "id": "28",
+      "label": "Ensure duplicated orders remain in same group if applicable",
+      "type": "process",
+      "next": "29"
+    },
+    {
+      "id": "29",
+      "label": "Design error handling: Red-line fields with errors",
+      "type": "process",
+      "next": "30"
+    },
+    {
+      "id": "30",
+      "label": "Display exclamation mark for rows with errors (long horizontal rows)",
+      "type": "process",
+      "next": "31"
+    },
+    {
+      "id": "31",
+      "label": "Design improved error visualization",
+      "type": "process",
+      "next": "32"
+    },
+    {
+      "id": "32",
+      "label": "Handle Time Option orders with start date field",
+      "type": "process",
+      "next": "33"
+    },
+    {
+      "id": "33",
+      "label": "Leave fields blank for non-applicable order types (e.g. start date for non-Time Options)",
+      "type": "process",
+      "next": "34"
+    },
+    {
+      "id": "34",
+      "label": "Handle Two-way saved orders from FX Quote Request widget",
+      "type": "process",
+      "next": "35"
+    },
+    {
+      "id": "35",
+      "label": "Configure blotter controls: Column order, re-sizing (double-click auto-size, drag adjust), sorting (ASC/DESC)",
+      "type": "process",
+      "next": "36"
+    },
+    {
+      "id": "36",
+      "label": "Design GUI wireframes for bulk entry functionality",
+      "type": "process",
+      "next": "37"
+    },
+    {
+      "id": "37",
+      "label": "Implement resiliency requirements for order entry",
+      "type": "process",
+      "next": "38"
+    },
+    {
+      "id": "38",
+      "label": "Define non-functional requirements for the system",
+      "type": "process",
+      "next": "39"
+    },
+    {
+      "id": "39",
+      "label": "Create technical notes for big design decisions",
+      "type": "process",
+      "next": "40"
+    },
+    {
+      "id": "40",
+      "label": "Prepare ATs (Acceptance Tests) for validation",
+      "type": "process",
+      "next": "41"
+    },
+    {
+      "id": "41",
+      "label": "Implement coding tests for quality assurance",
+      "type": "process",
+      "next": "42"
+    },
+    {
+      "id": "42",
+      "label": "Run performance tests for large volume scenarios",
+      "type": "process",
+      "next": "43"
+    },
+    {
+      "id": "43",
+      "label": "Configure new component settings",
+      "type": "process",
+      "next": "44"
+    },
+    {
+      "id": "44",
+      "label": "Verify component version compatibility",
+      "type": "process",
+      "next": "45"
+    },
+    {
+      "id": "45",
+      "label": "Document key examples of bulk order entry scenarios",
+      "type": "process",
+      "next": "46"
+    },
+    {
+      "id": "46",
+      "label": "Resolve open design questions and implementation details",
+      "type": "process",
+      "next": "47"
+    },
+    {
+      "id": "47",
+      "label": "Bulk order entry system ready for deployment",
+      "type": "end",
+      "next": null
+    }
+  ],
+  "metadata": {
+    "exportedAt": "2025-11-17T21:34:44.350Z",
+    "nodeCount": 47,
+    "connectionCount": 54,
+    "format": "json"
+  }
+}

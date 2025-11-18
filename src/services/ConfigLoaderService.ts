@@ -8,9 +8,15 @@ import { GeminiConfig } from './GeminiAIService';
 // @ts-ignore - ini module has no types
 import * as ini from 'ini';
 
-// Import config.ini as text - esbuild will handle this
+// Import config files as text - esbuild will handle this
 // @ts-ignore - .ini files will be loaded as text
-import configText from '../../config/config.ini';
+import configDevText from '../../config/config.dev.ini';
+// @ts-ignore
+import configProdText from '../../config/config.prod.ini';
+
+// Determine environment: production if published, dev otherwise
+const isProduction = typeof figma !== 'undefined' && figma.mode === 'default';
+const configText = isProduction ? configProdText : configDevText;
 
 export type AIProvider = 'qwen' | 'gemini';
 
@@ -27,7 +33,8 @@ export class ConfigLoaderService {
    */
   async loadConfig(): Promise<AppConfig> {
     try {
-      console.log('ConfigLoader: Parsing config.ini...');
+      const configFile = isProduction ? 'config.prod.ini' : 'config.dev.ini';
+      console.log(`ConfigLoader: Parsing ${configFile}...`);
       
       // Parse the bundled config text
       const config = ini.parse(configText);

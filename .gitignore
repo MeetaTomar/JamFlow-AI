@@ -9,6 +9,9 @@ package-lock.json
 dist/
 *.js.map
 
+# Generated HTML (built from ui-clean.html)
+public/ui.html
+
 # Environment variables
 .env
 .env.local
@@ -36,6 +39,11 @@ Thumbs.db
 # Test coverage
 coverage/
 .nyc_output/
+
+# Analytics data (keep reports in git, exclude raw data)
+data/
+analytics-reports/**/*.xlsx
+!analytics-reports/.gitkeep
 
 # Temporary files
 *.tmp

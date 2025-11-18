@@ -1,0 +1,5 @@
+# Analytics Reports Directory
+
+This directory contains exported analytics reports in Excel format.
+
+Run `npm run analytics:export` to generate new reports.

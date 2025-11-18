@@ -17,6 +17,7 @@
     "styles:watch": "sass --watch src/styles/main.scss:public/ui.css",
     "proxy": "node cors-proxy.js",
     "minify": "terser dist/code.js -o dist/code.js --compress --mangle",
+    "analytics:export": "node scripts/export-analytics.js",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
@@ -56,13 +57,15 @@
     "sass": "^1.69.6",
     "terser": "^5.26.0",
     "ts-jest": "^29.1.1",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "vercel": "^48.10.3"
   },
   "dependencies": {
     "ini": "^4.1.1",
     "jsonpath-plus": "^7.2.0",
     "pdf-parse": "^1.1.1",
     "pizzip": "^3.2.0",
+    "uuid": "^13.0.0",
     "xlsx": "^0.18.5"
   }
 }

@@ -120,9 +120,31 @@ Analyze the above document thoroughly and return JSON with ALL diagrams you can 
   /**
    * Extract specific diagram from document
    */
-  async extractDiagram(documentContent: string, diagramType: string): Promise<any> {
+  async extractDiagram(documentContent: string, diagramType: string, customPrompt?: string): Promise<any> {
     const prompts = this.getDiagramPrompts(diagramType);
-    const response = await this.callGeminiAPI(prompts.system, prompts.user.replace('{DOCUMENT}', documentContent));
+    
+    let userPrompt: string;
+    if (customPrompt) {
+      // Special case: if documentContent is the marker, content is already in customPrompt
+      if (documentContent === 'FLOWS_ALREADY_IN_PROMPT') {
+        userPrompt = `${customPrompt}
+
+IMPORTANT: You must follow the exact JSON schema requirements below.
+
+${prompts.user}`;
+      } else {
+        const customWithContent = customPrompt.replace('{DOCUMENT_CONTENT}', documentContent);
+        userPrompt = `${customWithContent}
+
+IMPORTANT: You must follow the exact JSON schema requirements below.
+
+${prompts.user}`;
+      }
+    } else {
+      userPrompt = prompts.user.replace('{DOCUMENT}', documentContent);
+    }
+    
+    const response = await this.callGeminiAPI(prompts.system, userPrompt);
     
     try {
       return JSON.parse(response);

@@ -4,7 +4,7 @@
  */
 
 import { JSONParser } from './core/JSONParser';
-import { DocumentParserService, QwenAIService, ConfigLoaderService } from './services';
+import { DocumentParserService, QwenAIService, ConfigLoaderService, analyticsService } from './services';
 import { getStylesForDiagramType, applyNodeStyle, applyConnectorStyle } from './styles/DiagramStyles';
 
 // HTML is inlined at build time
@@ -72,6 +72,10 @@ figma.ui.onmessage = async (msg: any) => {
         await handleExportDiagram(msg.format, msg.options);
         break;
 
+      case 'get-export-preview':
+        await handleGetExportPreview(msg.format);
+        break;
+
       case 'save-template':
         await handleSaveTemplate(msg.template);
         break;
@@ -86,6 +90,10 @@ figma.ui.onmessage = async (msg: any) => {
 
       case 'ai-extract-diagram':
         await handleAIExtractDiagram(msg.content, msg.diagramType, msg.customPrompt, msg.diagramId, msg.layoutDirection);
+        break;
+
+      case 'creative-mode-analyze':
+        await handleCreativeModeAnalyze(msg.content);
         break;
 
       case 'analyze-with-template':
@@ -107,6 +115,10 @@ figma.ui.onmessage = async (msg: any) => {
 
       case 'combine-and-convert-flows':
         await handleCombineAndConvertFlows(msg.flows, msg.targetType, msg.customPrompt);
+        break;
+
+      case 'track-analytics':
+        await handleTrackAnalytics(msg.sessionId, msg.eventName, msg.eventCategory, msg.properties);
         break;
 
       case 'resize-window':
@@ -572,6 +584,121 @@ async function createSimpleDiagram(data: any, templateName?: string, layoutDirec
   let flowData = null;
   let matrixData = null;
   
+  // DEBUG: Log the entire data structure to see what AI is returning
+  console.log('🚀 🚀 🚀 CODE VERSION: 2024-11-16-17:30 - FIXED NESTED CONVERTER 🚀 🚀 🚀');
+  console.log('🔍 DEBUG: data.type =', data.type);
+  console.log('🔍 DEBUG: data.swimlanes exists?', !!data.swimlanes);
+  console.log('🔍 DEBUG: data.serviceBlueprint exists?', !!data.serviceBlueprint);
+  console.log('🔍 DEBUG: data.data exists?', !!data.data);
+  
+  // FALLBACK: Handle Qwen's stubborn format where it wraps everything in serviceBlueprint
+  // THIS MUST RUN BEFORE ANY OTHER DETECTION LOGIC
+  if (data.serviceBlueprint && typeof data.serviceBlueprint === 'object') {
+    console.log('⚠️ QWEN FALLBACK: Detected serviceBlueprint wrapper, unwrapping...');
+    const bp = data.serviceBlueprint;
+    
+    // Check if Qwen returned swimLanes (either nested objects or arrays)
+    if (bp.swimLanes) {
+      console.log('⚠️ Converting Qwen swimLanes format to standard swimlanes');
+      const swimlanes = [];
+      
+      // Get phases array - if not provided, generate from array length
+      let phases = bp.phases && Array.isArray(bp.phases) ? bp.phases : [];
+      
+      // If no phases provided, generate them based on swimLane array length
+      if (phases.length === 0) {
+        const customerActionsData = bp.swimLanes['CUSTOMER ACTIONS'] || bp.swimLanes.CUSTOMER_ACTIONS || bp.swimLanes.customerActions || [];
+        const arrayLength = Array.isArray(customerActionsData) ? customerActionsData.length : 0;
+        console.log('⚠️ No phases array provided, generating', arrayLength, 'phases from swimLane length');
+        for (let i = 0; i < arrayLength; i++) {
+          phases.push(`Phase ${i + 1}`);
+        }
+      }
+      
+      // Qwen can return swimLanes in two formats:
+      // Format 1 (nested objects): { "CUSTOMER ACTIONS": { "Phase1": [...], "Phase2": [...] } }
+      // Format 2 (arrays): { "customerActions": [...], "frontStage": [...] }
+      // Qwen also uses variations like FRONTSTAGE_VISIBLE, BACKSTAGE_INVISIBLE
+      const customerActionsData = bp.swimLanes['CUSTOMER ACTIONS'] || bp.swimLanes.CUSTOMER_ACTIONS || bp.swimLanes.customerActions || [];
+      const frontstageData = bp.swimLanes.FRONTSTAGE_VISIBLE || bp.swimLanes.FRONTSTAGE || bp.swimLanes.frontStage || bp.swimLanes.frontstageActions || [];
+      const backstageData = bp.swimLanes.BACKSTAGE_INVISIBLE || bp.swimLanes.BACKSTAGE || bp.swimLanes.backStage || bp.swimLanes.backstageActions || [];
+      const supportData = bp.swimLanes['SUPPORT PROCESSES'] || bp.swimLanes.SUPPORT_PROCESSES || bp.swimLanes.supportProcesses || [];
+      
+      // Determine format by checking if first item is an object (nested) or array
+      const isNestedFormat = typeof customerActionsData === 'object' && !Array.isArray(customerActionsData);
+      console.log('⚠️ Detected format:', isNestedFormat ? 'NESTED OBJECTS' : 'ARRAYS');
+      
+      if (isNestedFormat) {
+        // Format 1: Nested objects - iterate through phases and extract data by phase name
+        for (const phase of phases) {
+          const swimlane: any = { 
+            name: phase,
+            customerActions: customerActionsData[phase] || [],
+            frontstageActions: frontstageData[phase] || [],
+            backstageActions: backstageData[phase] || [],
+            supportProcesses: supportData[phase] || []
+          };
+          swimlanes.push(swimlane);
+        }
+      } else {
+        // Format 2: Arrays - iterate by index
+        for (let i = 0; i < phases.length; i++) {
+          const swimlane: any = { 
+            name: phases[i],
+            customerActions: customerActionsData[i] ? (Array.isArray(customerActionsData[i]) ? customerActionsData[i] : [customerActionsData[i]]) : [],
+            frontstageActions: frontstageData[i] ? (Array.isArray(frontstageData[i]) ? frontstageData[i] : [frontstageData[i]]) : [],
+            backstageActions: backstageData[i] ? (Array.isArray(backstageData[i]) ? backstageData[i] : [backstageData[i]]) : [],
+            supportProcesses: supportData[i] ? (Array.isArray(supportData[i]) ? supportData[i] : [supportData[i]]) : []
+          };
+          swimlanes.push(swimlane);
+        }
+      }
+      
+      // Replace data with converted format
+      data = {
+        type: 'service-blueprint',
+        title: bp.service_name || bp.title || 'Service Blueprint',
+        description: bp.description || '',
+        swimlanes: swimlanes
+      };
+      console.log('✅ Converted to standard format with', swimlanes.length, 'swimlanes');
+      console.log('✅ First swimlane:', JSON.stringify(swimlanes[0], null, 2));
+    }
+  }
+  
+  // Handle case where Qwen returns swimLanes at root without type field or serviceBlueprint wrapper
+  if (data.swimLanes && typeof data.swimLanes === 'object' && !data.type && !data.serviceBlueprint) {
+    console.log('⚠️ Detected swimLanes at root level without type field - converting...');
+    // Convert this format to standard service blueprint
+    const swimlanes = [];
+    const customerActionsData = data.swimLanes['CUSTOMER ACTIONS'] || data.swimLanes.CUSTOMER_ACTIONS || data.swimLanes.customerActions || [];
+    const frontstageData = data.swimLanes['FRONTSTAGE (Visible)'] || data.swimLanes.FRONTSTAGE_VISIBLE || data.swimLanes.FRONTSTAGE || data.swimLanes.frontStage || [];
+    const backstageData = data.swimLanes['BACKSTAGE (Invisible)'] || data.swimLanes.BACKSTAGE_INVISIBLE || data.swimLanes.BACKSTAGE || data.swimLanes.backStage || [];
+    const supportData = data.swimLanes['SUPPORT PROCESSES'] || data.swimLanes.SUPPORT_PROCESSES || data.swimLanes.supportProcesses || [];
+    
+    const arrayLength = Array.isArray(customerActionsData) ? customerActionsData.length : 0;
+    console.log('⚠️ Converting', arrayLength, 'phases from swimLanes arrays');
+    
+    for (let i = 0; i < arrayLength; i++) {
+      const swimlane: any = { 
+        name: `Phase ${i + 1}`,
+        customerActions: customerActionsData[i] ? (Array.isArray(customerActionsData[i]) ? customerActionsData[i] : [customerActionsData[i]]) : [],
+        frontstageActions: frontstageData[i] ? (Array.isArray(frontstageData[i]) ? frontstageData[i] : [frontstageData[i]]) : [],
+        backstageActions: backstageData[i] ? (Array.isArray(backstageData[i]) ? backstageData[i] : [backstageData[i]]) : [],
+        supportProcesses: supportData[i] ? (Array.isArray(supportData[i]) ? supportData[i] : [supportData[i]]) : []
+      };
+      swimlanes.push(swimlane);
+    }
+    
+    data = {
+      type: 'service-blueprint',
+      title: data.title || 'Service Blueprint',
+      description: data.description || '',
+      swimlanes: swimlanes
+    };
+    console.log('✅ Converted root-level swimLanes to standard format with', swimlanes.length, 'swimlanes');
+  }
+  
   // PRIORITY 1: Check for matrix/swimlane formats FIRST based on diagram type
   // Customer Journey and Experience Map both use phases array structure
   // NOTE: AI returns data at ROOT level (data.phases), not nested (data.data.phases)
@@ -601,13 +728,32 @@ async function createSimpleDiagram(data: any, templateName?: string, layoutDirec
   if (!matrixData) {
     // Check for AI-extracted diagram structure with userFlow format (flowcharts)
     if (data.data && data.data.userFlow && Array.isArray(data.data.userFlow)) {
-      console.log('⚠️ Detected as userFlow flowchart');
+      console.log(`⚠️ Detected as userFlow flowchart with ${data.data.userFlow.length} nodes`);
+      console.log('First 3 nodes:', JSON.stringify(data.data.userFlow.slice(0, 3), null, 2));
       flowData = data.data.userFlow;
+    }
+    
+    // Check for taskFlow format (Task Flow diagrams)
+    if (data.data && data.data.taskFlow && Array.isArray(data.data.taskFlow)) {
+      console.log(`⚠️ Detected as taskFlow flowchart with ${data.data.taskFlow.length} nodes`);
+      flowData = data.data.taskFlow;
+    }
+    
+    // Check for site-map nodes format
+    if (data.data && data.data.nodes && Array.isArray(data.data.nodes)) {
+      console.log(`⚠️ Detected as site-map/IA flowchart with ${data.data.nodes.length} nodes`);
+      // Convert site-map nodes to userFlow format for rendering
+      flowData = data.data.nodes.map((node: any) => ({
+        id: node.id,
+        label: node.label,
+        type: node.type || 'process',
+        next: node.children?.[0] || null
+      }));
     }
     
     // Check if this is a flowchart format (has 'flow' array)
     if (data.flow && Array.isArray(data.flow)) {
-      console.log('⚠️ Detected as flow array flowchart');
+      console.log(`⚠️ Detected as flow array flowchart with ${data.flow.length} nodes`);
       flowData = data.flow;
     }
   } else {
@@ -618,6 +764,7 @@ async function createSimpleDiagram(data: any, templateName?: string, layoutDirec
   if (matrixData) {
     await createMatrixDiagram(matrixData, nodes, connectors, templateName);
   } else if (flowData && Array.isArray(flowData)) {
+    console.log(`🎯 Rendering flowchart with ${flowData.length} nodes`);
     // Detect if this is a swim-lane diagram by checking for lane markers in labels
     const hasSwimLanes = detectSwimLanes(flowData);
     
@@ -627,6 +774,7 @@ async function createSimpleDiagram(data: any, templateName?: string, layoutDirec
       await createFlowchartDiagram(flowData, nodes, connectors, templateName, data.type, layoutDirection);
     }
   } else {
+    console.log('⚠️ No valid flowData, falling back to generic diagram');
     // Generic JSON structure - vertical layout
     await createGenericDiagram(data, nodes, connectors, templateName);
   }
@@ -643,16 +791,22 @@ async function createSimpleDiagram(data: any, templateName?: string, layoutDirec
 /**
  * Detect if a flow array represents a swim-lane diagram
  * Looks for lane markers like [Customer], [Frontstage], [Actions], [Emotions], etc.
+ * IMPORTANT: Only matches if the ENTIRE label starts with the pattern (strict matching)
  */
 function detectSwimLanes(flow: any[]): boolean {
-  const lanePattern = /^\[(Customer|Frontstage|Backstage|Process|Phases|Actions|Thoughts|Emotions|Touchpoints|PHASE|💭|😊|😅|🤔|😍|😟|😐|😃|�|🌟|🎯|✅|❌)\]/i;
+  // Strict pattern: Must start with [ and end with ] for the lane name
+  // This prevents false positives like "Deployment phases" matching "[Phases]"
+  const lanePattern = /^\[(Customer|Frontstage|Backstage|Support|Actions|Thoughts|Emotions|Touchpoints|Opportunities|Pain Points|Touchpoint)\]\s*$/i;
   
   // Check if at least 30% of nodes have lane markers
   const nodesWithLanes = flow.filter(step => 
-    step.label && lanePattern.test(step.label)
+    step.label && lanePattern.test(step.label.trim())
   ).length;
   
-  return nodesWithLanes >= flow.length * 0.3;
+  const hasSwimLanes = nodesWithLanes >= flow.length * 0.3;
+  console.log(`🏊 Swim lane detection: ${nodesWithLanes}/${flow.length} nodes with lanes (${hasSwimLanes ? 'YES' : 'NO'})`);
+  
+  return hasSwimLanes;
 }
 
 /**
@@ -1233,8 +1387,8 @@ async function createMatrixDiagram(
     startX = maxX + 600;
   }
   
-  // Support both 'stages' (old format) and 'phases' (AI response format)
-  const stages = matrixData.data.stages || matrixData.data.phases || [];
+  // Support both 'stages' (old format), 'phases' (AI response format), and 'swimlanes' (service blueprint)
+  const stages = matrixData.data.swimlanes || matrixData.data.stages || matrixData.data.phases || [];
   const numColumns = stages.length;
   
   if (matrixData.type === 'customer-journey' || matrixData.type === 'experience-map') {
@@ -1282,12 +1436,15 @@ async function createMatrixDiagram(
             nodeStyle = styles.process;
             break;
           case 'Emotions':
-            content = stage.emotions || '';
+            // Support both string and array formats
+            content = Array.isArray(stage.emotions) ? stage.emotions.join('\n') : (stage.emotions || '');
             // Detect emotion sentiment
             const emotionLower = content.toLowerCase();
-            if (emotionLower.includes('happy') || emotionLower.includes('excited') || emotionLower.includes('satisfied')) {
+            if (emotionLower.includes('happy') || emotionLower.includes('excited') || emotionLower.includes('satisfied') || 
+                emotionLower.includes('grateful') || emotionLower.includes('delighted') || emotionLower.includes('confident')) {
               nodeStyle = styles.emotionPositive;
-            } else if (emotionLower.includes('frustrated') || emotionLower.includes('angry') || emotionLower.includes('confused')) {
+            } else if (emotionLower.includes('frustrated') || emotionLower.includes('angry') || emotionLower.includes('confused') || 
+                       emotionLower.includes('anxious') || emotionLower.includes('overwhelmed') || emotionLower.includes('skeptical')) {
               nodeStyle = styles.emotionNegative;
             } else {
               nodeStyle = styles.emotionNeutral;
@@ -1349,15 +1506,21 @@ async function createMatrixDiagram(
             nodeStyle = styles.customerAction;
             break;
           case 'Frontstage':
-            content = Array.isArray(stage.frontstage) ? stage.frontstage.join('\n') : '';
+            // Support multiple field name variations
+            const frontstageData = stage.frontstageActions || stage.frontstage || stage.frontStage || [];
+            content = Array.isArray(frontstageData) ? frontstageData.join('\n') : '';
             nodeStyle = styles.frontstage;
             break;
           case 'Backstage':
-            content = Array.isArray(stage.backstage) ? stage.backstage.join('\n') : '';
+            // Support multiple field name variations
+            const backstageData = stage.backstageActions || stage.backstage || stage.backStage || [];
+            content = Array.isArray(backstageData) ? backstageData.join('\n') : '';
             nodeStyle = styles.backstage;
             break;
           case 'Support':
-            content = Array.isArray(stage.support) ? stage.support.join('\n') : '';
+            // Support multiple field name variations
+            const supportData = stage.supportProcesses || stage.support || [];
+            content = Array.isArray(supportData) ? supportData.join('\n') : '';
             nodeStyle = styles.support;
             break;
           case 'Evidence':
@@ -1401,9 +1564,9 @@ async function createFlowchartDiagram(
   console.log(`🎨 Layout direction: ${isVertical ? 'VERTICAL' : 'HORIZONTAL'}${layoutDirection ? '' : ' (default)'}`);
   
   const nodePositions = new Map<string, { x: number; y: number; level: number }>();
-  const VERTICAL_SPACING = 250;
-  const HORIZONTAL_SPACING = 450;
-  const DIAGRAM_SPACING = 600;
+  let VERTICAL_SPACING = 500;  // Base spacing for vertical separation
+  let HORIZONTAL_SPACING = 700;  // Base spacing for horizontal separation
+  const DIAGRAM_SPACING = 800;  // Space between diagrams
   
   // Calculate starting position
   let startX = 0;
@@ -1428,11 +1591,13 @@ async function createFlowchartDiagram(
   const startNode = flow.find(s => s.type === 'start') || flow[0];
   if (!startNode) return;
   
-  // First pass: Calculate levels for all nodes using BFS
+  // First pass: Calculate levels for all nodes using BFS from all entry points
+  // This handles diagrams with multiple disconnected subgraphs
   const nodeLevels = new Map<string, number>();
   const levelAssignmentQueue: Array<{ id: string; level: number }> = [];
   const levelVisited = new Set<string>();
   
+  // Start with the main start node
   levelAssignmentQueue.push({ id: startNode.id, level: 0 });
   
   while (levelAssignmentQueue.length > 0) {
@@ -1461,6 +1626,42 @@ async function createFlowchartDiagram(
     });
   }
   
+  // Handle disconnected nodes (nodes not reachable from start node)
+  // These are additional entry points like "PM" or "TECH" in bronze.json
+  flow.forEach(step => {
+    if (!levelVisited.has(step.id)) {
+      console.log(`⚠️ Found disconnected entry point: ${step.id}`);
+      // Start a new BFS from this disconnected node
+      levelAssignmentQueue.push({ id: step.id, level: 0 });
+      
+      while (levelAssignmentQueue.length > 0) {
+        const current = levelAssignmentQueue.shift()!;
+        if (levelVisited.has(current.id)) continue;
+        levelVisited.add(current.id);
+        
+        nodeLevels.set(current.id, current.level);
+        
+        const currentStep = flowMap.get(current.id);
+        if (!currentStep || !currentStep.next) continue;
+        
+        let nextItems: string[] = [];
+        if (typeof currentStep.next === 'string') {
+          nextItems = [currentStep.next];
+        } else if (Array.isArray(currentStep.next)) {
+          nextItems = currentStep.next;
+        } else if (typeof currentStep.next === 'object') {
+          nextItems = Object.values(currentStep.next) as string[];
+        }
+        
+        nextItems.forEach(nextId => {
+          if (!levelVisited.has(nextId)) {
+            levelAssignmentQueue.push({ id: nextId, level: current.level + 1 });
+          }
+        });
+      }
+    }
+  });
+  
   // Second pass: Group nodes by level and assign branch indices
   const nodesByLevel = new Map<number, string[]>();
   nodeLevels.forEach((level, nodeId) => {
@@ -1470,17 +1671,96 @@ async function createFlowchartDiagram(
     nodesByLevel.get(level)!.push(nodeId);
   });
   
-  // Assign branch indices to avoid overlaps
-  const nodeBranchIndices = new Map<string, number>();
-  nodesByLevel.forEach((nodeIds, level) => {
-    nodeIds.forEach((nodeId, index) => {
-      nodeBranchIndices.set(nodeId, index);
-    });
+  // Check if this is a hierarchical tree (site map) by counting parent-child relationships
+  let isHierarchicalTree = false;
+  let totalBranches = 0;
+  flow.forEach(step => {
+    if (step.next && typeof step.next === 'object' && !Array.isArray(step.next)) {
+      const branchCount = Object.keys(step.next).length;
+      if (branchCount > 2) {
+        isHierarchicalTree = true; // Multiple children indicates tree structure
+      }
+      totalBranches += branchCount;
+    }
   });
   
+  console.log(`🌳 Detected ${isHierarchicalTree ? 'HIERARCHICAL TREE' : 'LINEAR FLOW'} structure (${totalBranches} branches)`);
+  
+  // Adjust spacing for tree layouts to prevent overlaps
+  if (isHierarchicalTree) {
+    VERTICAL_SPACING = 350;  // Tighter vertical spacing for trees (nodes spread across more width)
+    HORIZONTAL_SPACING = 900;  // Much wider horizontal spacing for tree depth
+    console.log(`📏 Using tree layout spacing: V=${VERTICAL_SPACING}, H=${HORIZONTAL_SPACING}`);
+  }
+  
+  // Use tree layout for hierarchical structures, level-based for linear flows
+  const nodeBranchIndices = new Map<string, number>();
+  
+  if (isHierarchicalTree && isHorizontal) {
+    // Tree layout: Calculate positions based on parent-child relationships
+    // Use a simpler algorithm that spaces children evenly without recursive explosion
+    
+    const assignTreeIndices = (nodeId: string, branchIndex: number, branchSpread: number = 10): void => {
+      const node = flowMap.get(nodeId);
+      
+      // Assign this node its branch index
+      nodeBranchIndices.set(nodeId, branchIndex);
+      
+      if (!node || !node.next) return;
+      
+      const children = typeof node.next === 'object' && !Array.isArray(node.next)
+        ? Object.values(node.next)
+        : (Array.isArray(node.next) ? node.next : [node.next]);
+      
+      const numChildren = children.filter((c: any) => typeof c === 'string').length;
+      if (numChildren === 0) return;
+      
+      // Space children evenly around the parent's branch index
+      // Use smaller spread to prevent explosion
+      const childSpread = Math.min(branchSpread, numChildren * 2);
+      const startOffset = -(numChildren - 1) * childSpread / 2;
+      
+      children.forEach((childId: any, idx: number) => {
+        if (typeof childId === 'string' && !nodeBranchIndices.has(childId)) {
+          const childBranchIndex = branchIndex + startOffset + (idx * childSpread);
+          assignTreeIndices(childId, childBranchIndex, childSpread * 0.7);
+        }
+      });
+    };
+    
+    assignTreeIndices(startNode.id, 0);
+    
+  } else {
+    // Linear layout: Original level-based positioning
+    nodesByLevel.forEach((nodeIds, level) => {
+      nodeIds.forEach((nodeId, index) => {
+        // Add extra spacing for better vertical distribution
+        // Multiply index by 1.5 to create more spread between branches at same level
+        nodeBranchIndices.set(nodeId, index * 1.5);
+      });
+    });
+  }
+  
+  // Calculate vertical centering offset for horizontal layouts
+  const maxBranchIndex = Math.max(...Array.from(nodeBranchIndices.values()));
+  const verticalCenterOffset = isHorizontal ? -(maxBranchIndex * VERTICAL_SPACING) / 2 : 0;
+  
   // Third pass: Create shapes at calculated positions
+  // Process ALL nodes in the flow, including disconnected ones
   const visited = new Set<string>();
-  const renderQueue: string[] = [startNode.id];
+  const renderQueue: string[] = [];
+  
+  // Start with the main start node
+  renderQueue.push(startNode.id);
+  
+  // Add all other nodes to ensure disconnected subgraphs are rendered
+  flow.forEach(step => {
+    if (step.id && !renderQueue.includes(step.id)) {
+      renderQueue.push(step.id);
+    }
+  });
+  
+  console.log(`📊 Rendering ${renderQueue.length} nodes (including disconnected subgraphs)`);
   
   while (renderQueue.length > 0) {
     const currentId = renderQueue.shift()!;
@@ -1500,7 +1780,7 @@ async function createFlowchartDiagram(
     if (isHorizontal) {
       // Horizontal: X advances by level, Y varies by branch
       finalX = startX + level * HORIZONTAL_SPACING;
-      finalY = startY + branchIndex * VERTICAL_SPACING;
+      finalY = startY + branchIndex * VERTICAL_SPACING + verticalCenterOffset;
     } else {
       // Vertical: Y advances by level, X varies by branch  
       finalX = startX + branchIndex * HORIZONTAL_SPACING;
@@ -2219,6 +2499,190 @@ async function handleExportDiagram(format: string, options: any): Promise<void> 
   }
 }
 
+/**
+ * Get export preview for the selected format
+ */
+async function handleGetExportPreview(format: string): Promise<void> {
+  console.log('Getting export preview for format:', format);
+  
+  const selection = figma.currentPage.selection;
+  
+  if (selection.length === 0) {
+    figma.ui.postMessage({
+      type: 'export-preview',
+      success: false,
+      error: 'No diagram selected. Please generate or select a diagram first.'
+    });
+    return;
+  }
+  
+  try {
+    // Extract diagram data from selected nodes (same logic as export)
+    const flowData: any[] = [];
+    const shapeNodes = selection.filter(node => node.type === 'SHAPE_WITH_TEXT') as ShapeWithTextNode[];
+    const connectorNodes = selection.filter(node => node.type === 'CONNECTOR') as ConnectorNode[];
+    
+    const includeStyles = format === 'json-styled';
+    const nodeIdToFlowId = new Map<string, string>();
+    const flowItems = new Map<string, any>();
+    
+    // Extract shape data
+    shapeNodes.forEach((shape) => {
+      const nameParts = shape.name.split('::');
+      
+      let id: string;
+      let type: string;
+      let label: string;
+      
+      if (nameParts.length === 3) {
+        [id, type, label] = nameParts;
+      } else {
+        id = shape.name || shape.text?.characters || `node_${shape.id}`;
+        label = shape.text?.characters || 'Unlabeled';
+        
+        if (shape.shapeType === 'ROUNDED_RECTANGLE') {
+          type = 'start';
+        } else if (shape.shapeType === 'DIAMOND') {
+          type = 'decision';
+        } else {
+          type = 'process';
+        }
+      }
+      
+      nodeIdToFlowId.set(shape.id, id);
+      
+      const itemData: any = {
+        id,
+        label,
+        type,
+        next: null
+      };
+      
+      if (includeStyles) {
+        itemData.style = {
+          position: { x: shape.x, y: shape.y },
+          size: { width: shape.width, height: shape.height },
+          shapeType: typeof shape.shapeType === 'symbol' ? 'SQUARE' : shape.shapeType
+        };
+      }
+      
+      flowItems.set(id, itemData);
+    });
+    
+    // Map connections
+    const connectionLabels = new Map<string, Map<string, string>>();
+    
+    connectorNodes.forEach(connector => {
+      const connectorStart = connector.connectorStart;
+      const connectorEnd = connector.connectorEnd;
+      
+      let startNodeId: string | undefined;
+      let endNodeId: string | undefined;
+      
+      if (connectorStart && 'endpointNodeId' in connectorStart) {
+        startNodeId = connectorStart.endpointNodeId;
+      }
+      if (connectorEnd && 'endpointNodeId' in connectorEnd) {
+        endNodeId = connectorEnd.endpointNodeId;
+      }
+      
+      if (startNodeId && endNodeId) {
+        const fromFlowId = nodeIdToFlowId.get(startNodeId);
+        const toFlowId = nodeIdToFlowId.get(endNodeId);
+        
+        if (fromFlowId && toFlowId) {
+          const fromItem = flowItems.get(fromFlowId);
+          if (fromItem) {
+            const label = connector.name?.startsWith('connector::') 
+              ? connector.name.substring('connector::'.length) 
+              : null;
+            
+            if (label) {
+              if (!connectionLabels.has(startNodeId)) {
+                connectionLabels.set(startNodeId, new Map());
+              }
+              connectionLabels.get(startNodeId)!.set(label, toFlowId);
+            } else {
+              if (!fromItem.next) {
+                fromItem.next = toFlowId;
+              } else if (typeof fromItem.next === 'string') {
+                fromItem.next = [fromItem.next, toFlowId];
+              } else if (Array.isArray(fromItem.next)) {
+                fromItem.next.push(toFlowId);
+              }
+            }
+          }
+        }
+      }
+    });
+    
+    // Apply labeled connections
+    connectionLabels.forEach((labelMap, startNodeId) => {
+      const fromFlowId = nodeIdToFlowId.get(startNodeId);
+      if (fromFlowId) {
+        const fromItem = flowItems.get(fromFlowId);
+        if (fromItem && labelMap.size > 0) {
+          const labeledNext: any = {};
+          labelMap.forEach((toId, label) => {
+            labeledNext[label] = toId;
+          });
+          fromItem.next = labeledNext;
+        }
+      }
+    });
+    
+    flowItems.forEach(item => {
+      flowData.push(item);
+    });
+    
+    const exportData: any = {
+      flow: flowData,
+      metadata: {
+        exportedAt: new Date().toISOString(),
+        nodeCount: shapeNodes.length,
+        connectionCount: connectorNodes.length,
+        format: format
+      }
+    };
+    
+    // Format the preview based on export type
+    let previewText: string;
+    
+    switch (format) {
+      case 'json':
+      case 'json-styled':
+        previewText = JSON.stringify(exportData, null, 2);
+        break;
+      
+      case 'svg':
+        previewText = `<!-- SVG Export Preview -->\n<!-- SVG export will generate vector graphics of the diagram -->\n<!-- Total nodes: ${shapeNodes.length}, Connections: ${connectorNodes.length} -->\n\n<svg width="800" height="600" xmlns="http://www.w3.org/2000/svg">\n  <!-- Diagram will be rendered here -->\n</svg>`;
+        break;
+      
+      case 'png':
+        previewText = `PNG Export Preview\n\nThis will export the diagram as a raster image.\n\nDetails:\n- Nodes: ${shapeNodes.length}\n- Connections: ${connectorNodes.length}\n- Format: PNG (bitmap)\n- Export dimensions will match canvas selection`;
+        break;
+      
+      default:
+        previewText = JSON.stringify(exportData, null, 2);
+    }
+    
+    figma.ui.postMessage({
+      type: 'export-preview',
+      success: true,
+      format,
+      data: previewText
+    });
+    
+  } catch (error: any) {
+    console.error('Export preview error:', error);
+    figma.ui.postMessage({
+      type: 'export-preview',
+      success: false,
+      error: error.message
+    });
+  }
+}
+
 async function handleSaveTemplate(template: any): Promise<void> {
   // TODO: Save template to storage
   // Will implement in Week 2 Day 3-4
@@ -2288,7 +2752,42 @@ async function handleAIParseFile(fileName: string, fileData: number[]): Promise<
     
     // Analyze document to detect diagrams
     figma.ui.postMessage({ type: 'progress-detail', detail: `Analyzing ${Math.round(parsedDoc.content.length / 1000)}KB of content...` });
-    const detections = await aiService.analyzeDocument(parsedDoc.content);
+    
+    // Check if content is already a valid flowchart JSON
+    let detections: any[] = [];
+    try {
+      const parsed = JSON.parse(parsedDoc.content);
+      
+      // If it's already a valid diagram structure, treat it as a single diagram
+      if (parsed.flow && Array.isArray(parsed.flow)) {
+        console.log('📊 Content is already a flowchart JSON with flow array - treating as single diagram');
+        detections = [{
+          id: 'uploaded-flow-1',
+          type: 'user-flow',
+          title: parsed.title || parsed.metadata?.title || 'Uploaded Flow Diagram',
+          description: parsed.description || `Flowchart with ${parsed.flow.length} nodes`,
+          confidence: 1.0
+        }];
+      } else if (parsed.data?.userFlow || parsed.data?.taskFlow || parsed.data?.phases || parsed.data?.swimlanes) {
+        console.log('📊 Content is already a structured diagram JSON - treating as single diagram');
+        const type = parsed.type || (parsed.data.userFlow ? 'user-flow' : parsed.data.taskFlow ? 'task-flow' : parsed.data.phases ? 'customer-journey' : 'service-blueprint');
+        detections = [{
+          id: 'uploaded-diagram-1',
+          type: type,
+          title: parsed.title || 'Uploaded Diagram',
+          description: parsed.description || 'Structured diagram data',
+          confidence: 1.0
+        }];
+      } else {
+        // Not a pre-structured diagram, use AI to analyze
+        console.log('📝 Content is not pre-structured JSON - using AI to detect diagrams');
+        detections = await aiService.analyzeDocument(parsedDoc.content);
+      }
+    } catch (e) {
+      // Not valid JSON, use AI to analyze
+      console.log('📝 Content is not JSON - using AI to detect diagrams');
+      detections = await aiService.analyzeDocument(parsedDoc.content);
+    }
     
     debugLog(`AI: Detected ${detections.length} diagrams`, detections);
     
@@ -2358,6 +2857,54 @@ async function handleAIGetPrompt(diagramType: string): Promise<void> {
 }
 
 /**
+ * Phase 1 of Creative Mode: Analyze content and choose diagram type
+ */
+async function handleCreativeModeAnalyze(documentContent: string): Promise<void> {
+  console.log('🎨 CREATIVE MODE PHASE 1: Starting type analysis', {
+    contentLength: documentContent?.length
+  });
+
+  try {
+    // Load config and create service
+    const configLoader = new ConfigLoaderService();
+    const appConfig = await configLoader.loadConfig();
+
+    // Initialize AI service
+    let aiService: any;
+    if (appConfig.provider === 'gemini' && appConfig.gemini) {
+      const { GeminiAIService } = await import('./services/GeminiAIService');
+      aiService = new GeminiAIService(appConfig.gemini, debugLog);
+    } else if (appConfig.provider === 'qwen' && appConfig.qwen) {
+      aiService = new QwenAIService(appConfig.qwen);
+    } else {
+      throw new Error('No valid AI provider configured');
+    }
+
+    // Phase 1: Choose diagram type
+    console.log('🔍 CREATIVE MODE PHASE 1: Calling AI to choose type...');
+    const typeSelection = await aiService.chooseCreativeDiagramType(documentContent);
+    console.log('✅ CREATIVE MODE PHASE 1: Type chosen', typeSelection);
+
+    // Send result to UI
+    figma.ui.postMessage({
+      type: 'creative-type-selected',
+      success: true,
+      chosenType: typeSelection.chosenType,
+      reasoning: typeSelection.reasoning,
+      confidence: typeSelection.confidence
+    });
+
+  } catch (error: any) {
+    console.error('❌ CREATIVE MODE PHASE 1: Error', error);
+    figma.ui.postMessage({
+      type: 'creative-type-selected',
+      success: false,
+      error: `Failed to analyze content: ${error.message}`
+    });
+  }
+}
+
+/**
  * Extract diagram using AI
  */
 async function handleAIExtractDiagram(
@@ -2398,19 +2945,33 @@ async function handleAIExtractDiagram(
       throw new Error('No valid AI provider configured');
     }
     
-    // Extract diagram
-    console.log('🔄 AI EXTRACT: Calling extractDiagram on AI service...');
+    // Always use AI extraction for intelligent restructuring
+    // The AI will preserve nodes but fix broken connections and logical flow
+    console.log('🔄 AI EXTRACT: Calling extractDiagram on AI service for intelligent restructuring...');
     const startTime = Date.now();
     debugLog('AI: Calling extractDiagram on AI service...');
     const diagramData = await aiService.extractDiagram(
       documentContent,
       diagramType,
-      customPrompt || undefined
+      customPrompt || undefined,
+      diagramId  // Pass diagram ID so AI can focus on specific diagram when multiple exist
     );
     const duration = Date.now() - startTime;
     console.log(`✅ AI EXTRACT: Successfully extracted diagram in ${duration}ms`, { type: diagramData.type });
     
     debugLog('AI: Successfully extracted diagram', { type: diagramData.type });
+    
+    // Check if AI returned an error (e.g., Task Flow validation failure)
+    if (diagramData.type === 'error') {
+      console.warn('⚠️ AI EXTRACT: Validation error', diagramData);
+      figma.ui.postMessage({
+        type: 'ai-diagram-extracted',
+        success: false,
+        error: diagramData.message || 'Diagram validation failed',
+        suggestedType: diagramData.suggestedType
+      });
+      return;
+    }
     
     // Send extracted data back to UI
     console.log('📤 AI EXTRACT: Sending diagram data to UI...');
@@ -2461,19 +3022,33 @@ ${flowData}`;
     
     // For creative mode, don't constrain the diagram type - let AI choose
     const isCreativeMode = targetType === 'creative-mode';
-    const actualDiagramType = isCreativeMode ? 'user-flow' : targetType; // Use user-flow as base template for creative mode
+    const actualDiagramType = targetType === 'creative-mode' ? 'creative-mode' : targetType;
     
-    const fullPrompt = `${customPrompt}
+    // Build the custom prompt with flows data and user instructions
+    // Don't use {DOCUMENT_CONTENT} placeholder - include flows directly
+    const combinedCustomPrompt = `${customPrompt || 'Combine the following flows into a single cohesive diagram.'}
 
 FLOWS TO COMBINE AND CONVERT:
 ${flowsDescription}
 
 ${isCreativeMode ? 
-  'IMPORTANT: Analyze the content and choose the BEST diagram type. Include a "type" field with your chosen diagram type (customer-journey, service-blueprint, experience-map, task-flow, site-map, or user-flow).' : 
-  `Remember to return ONLY valid JSON in the format specified for ${targetType} diagrams.`}`;
+  `CRITICAL INSTRUCTIONS FOR CREATIVE MODE:
+1. Analyze the content and choose the MOST APPROPRIATE diagram type
+2. You can choose from: customer-journey, service-blueprint, experience-map, task-flow, site-map, or user-flow
+3. For journey/experience content, use SWIMLANE formats (customer-journey, service-blueprint, or experience-map)
+4. For linear task steps, use task-flow or user-flow
+5. For site structure, use site-map
+6. Include a "type" field with your chosen diagram type
+7. Follow the EXACT JSON structure for that diagram type
+8. For swimlane diagrams, use "phases" array structure with proper swimlane rows` : 
+  `IMPORTANT: Return the combined diagram in the exact JSON format specified for ${targetType} diagrams.
+Combine all the flows above into a single comprehensive ${targetType} diagram.
+Merge similar steps, maintain logical flow, and ensure all important information is preserved.`}
+
+Note: The template JSON schema will be appended automatically to ensure proper format.`;
     
     console.log('📝 COMBINE & CONVERT: Built combined prompt', { 
-      promptLength: fullPrompt.length,
+      promptLength: combinedCustomPrompt.length,
       flowsCount: flows.length,
       isCreativeMode
     });
@@ -2499,12 +3074,14 @@ ${isCreativeMode ?
     }
     
     // Extract combined diagram
+    // Pass empty string as documentContent since flows are in customPrompt
+    // BUT we need to handle this specially - don't use {DOCUMENT_CONTENT} placeholder
     console.log('🔄 COMBINE & CONVERT: Calling extractDiagram...');
     const startTime = Date.now();
     const diagramData = await aiService.extractDiagram(
-      fullPrompt,
+      'FLOWS_ALREADY_IN_PROMPT', // Special marker to indicate content is in custom prompt
       actualDiagramType,
-      customPrompt
+      combinedCustomPrompt  // This contains flows data + instructions
     );
     const duration = Date.now() - startTime;
     console.log(`✅ COMBINE & CONVERT: Successfully combined in ${duration}ms`);
@@ -2529,6 +3106,25 @@ ${isCreativeMode ?
       success: false,
       error: `Failed to combine flows: ${error.message}`
     });
+  }
+}
+
+/**
+ * Handle analytics tracking
+ */
+async function handleTrackAnalytics(
+  sessionId: string,
+  eventName: string,
+  eventCategory: string,
+  properties: Record<string, any>
+): Promise<void> {
+  try {
+    // Track the event using the analytics service
+    analyticsService.trackEvent(eventName, eventCategory, properties);
+    console.log(`📊 Analytics tracked: ${eventName} (${eventCategory})`);
+  } catch (error: any) {
+    console.error('Analytics tracking failed:', error);
+    // Fail silently - analytics should never break the plugin
   }
 }
 

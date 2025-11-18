@@ -1,0 +1,355 @@
+{
+  "flow": [
+    {
+      "id": "1",
+      "label": "Home / Dashboard",
+      "type": "start",
+      "next": {
+        "PROJECTS": "2",
+        "TASKS": "10",
+        "TEAM": "15",
+        "REPORTS": "20",
+        "SETTINGS": "25"
+      }
+    },
+    {
+      "id": "2",
+      "label": "Projects (List View)",
+      "type": "process",
+      "next": {
+        "PROJECT_DETAIL": "3",
+        "NEW_PROJECT": "4",
+        "ARCHIVE": "5"
+      }
+    },
+    {
+      "id": "3",
+      "label": "Project Detail (Board View)",
+      "type": "process",
+      "next": {
+        "TASK_VIEW": "6",
+        "TIMELINE": "7",
+        "FILES": "8",
+        "ACTIVITY": "9"
+      }
+    },
+    {
+      "id": "4",
+      "label": "Create New Project",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "5",
+      "label": "Archived Projects",
+      "type": "process",
+      "next": {
+        "RESTORE_PROJECT": "14",
+        "PERMANENT_DELETE": "14"
+      }
+    },
+    {
+      "id": "6",
+      "label": "Task Detail",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "7",
+      "label": "Project Timeline (Gantt)",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "8",
+      "label": "Project Files",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "9",
+      "label": "Project Activity Log",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "10",
+      "label": "My Tasks",
+      "type": "process",
+      "next": {
+        "TODAY": "11",
+        "UPCOMING": "12",
+        "COMPLETED": "13"
+      }
+    },
+    {
+      "id": "11",
+      "label": "Tasks for Today",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "12",
+      "label": "Upcoming Tasks",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "13",
+      "label": "Completed Tasks",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "14",
+      "label": "Confirm Project Action",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "15",
+      "label": "Team",
+      "type": "process",
+      "next": {
+        "MEMBERS": "16",
+        "ROLES": "17",
+        "INVITE": "18"
+      }
+    },
+    {
+      "id": "16",
+      "label": "Team Members",
+      "type": "process",
+      "next": {
+        "PROFILE_EDIT": "21",
+        "ROLES_EDIT": "22"
+      }
+    },
+    {
+      "id": "17",
+      "label": "Team Roles",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "18",
+      "label": "Invite New Team Member",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "20",
+      "label": "Reports & Analytics",
+      "type": "process",
+      "next": {
+        "OVERVIEW": "21",
+        "PRODUCTIVITY": "22",
+        "WORKLOAD": "23"
+      }
+    },
+    {
+      "id": "21",
+      "label": "Project Overview Report",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "22",
+      "label": "Productivity Analytics",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "23",
+      "label": "Team Workload Report",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "25",
+      "label": "Settings",
+      "type": "process",
+      "next": {
+        "ACCOUNT": "26",
+        "WORKSPACE": "27",
+        "INTEGRATIONS": "28",
+        "BILLING": "29"
+      }
+    },
+    {
+      "id": "26",
+      "label": "User Account Settings",
+      "type": "process",
+      "next": {
+        "PROFILE_EDIT": "30",
+        "SECURITY": "31",
+        "NOTIFICATIONS": "32"
+      }
+    },
+    {
+      "id": "27",
+      "label": "Workspace Settings",
+      "type": "process",
+      "next": {
+        "GENERAL_SETTINGS": "33",
+        "TEAM_SETTINGS": "34"
+      }
+    },
+    {
+      "id": "28",
+      "label": "Integrations",
+      "type": "process",
+      "next": {
+        "APPS": "35",
+        "WEBHOOKS": "36"
+      }
+    },
+    {
+      "id": "29",
+      "label": "Billing & Plans",
+      "type": "process",
+      "next": {
+        "CURRENT_PLAN": "37",
+        "INVOICES": "38",
+        "UPGRADE_PLAN": "39"
+      }
+    },
+    {
+      "id": "30",
+      "label": "Edit User Profile",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "31",
+      "label": "Security & Privacy",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "32",
+      "label": "Notification Preferences",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "33",
+      "label": "General Workspace Settings",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "34",
+      "label": "Team Settings",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "35",
+      "label": "App Integrations",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "36",
+      "label": "Webhook Management",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "37",
+      "label": "Current Subscription Plan",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "38",
+      "label": "Invoices & Receipts",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "39",
+      "label": "Upgrade Subscription Plan",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "40",
+      "label": "Public Landing Page",
+      "type": "start",
+      "next": {
+        "FEATURES": "41",
+        "PRICING": "42",
+        "LOGIN": "43",
+        "SIGNUP": "44"
+      }
+    },
+    {
+      "id": "41",
+      "label": "Product Features Page",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "42",
+      "label": "Pricing Plans Page",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "43",
+      "label": "Login / Sign In",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "44",
+      "label": "Sign Up / Register",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "45",
+      "label": "Global Search Results",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "46",
+      "label": "Notifications Center",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "47",
+      "label": "Help & Support Center",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "48",
+      "label": "Project Templates",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "49",
+      "label": "Task Comments Thread",
+      "type": "end",
+      "next": null
+    },
+    {
+      "id": "50",
+      "label": "User Preferences",
+      "type": "end",
+      "next": null
+    }
+  ],
+  "metadata": {
+    "exportedAt": "2025-11-16T23:17:37.538Z",
+    "nodeCount": 48,
+    "connectionCount": 43,
+    "format": "json"
+  }
+}

@@ -1,0 +1,912 @@
+{
+  "flow": [
+    {
+      "id": "serviceBlueprint",
+      "label": "serviceBlueprint",
+      "type": "process",
+      "next": "swimLanes"
+    },
+    {
+      "id": "swimLanes",
+      "label": "swimLanes",
+      "type": "process",
+      "next": [
+        "CUSTOMER_ACTIONS",
+        "phases",
+        "CUSTOMER ACTIONS",
+        "linesOfInteraction"
+      ]
+    },
+    {
+      "id": "CUSTOMER_ACTIONS",
+      "label": "CUSTOMER_ACTIONS",
+      "type": "process",
+      "next": [
+        "Identifies a need for service",
+        "FRONTSTAGE"
+      ]
+    },
+    {
+      "id": "Identifies a need for service",
+      "label": "Identifies a need for service",
+      "type": "process",
+      "next": "Seeks information about available servic"
+    },
+    {
+      "id": "Seeks information about available servic",
+      "label": "Seeks information about available servic",
+      "type": "process",
+      "next": "Contacts service provider"
+    },
+    {
+      "id": "Contacts service provider",
+      "label": "Contacts service provider",
+      "type": "process",
+      "next": "Provides necessary information/documenta"
+    },
+    {
+      "id": "Provides necessary information/documenta",
+      "label": "Provides necessary information/documenta",
+      "type": "process",
+      "next": "Waits for service delivery"
+    },
+    {
+      "id": "Waits for service delivery",
+      "label": "Waits for service delivery",
+      "type": "process",
+      "next": "Receives service delivery"
+    },
+    {
+      "id": "Receives service delivery",
+      "label": "Receives service delivery",
+      "type": "process",
+      "next": "Provides feedback"
+    },
+    {
+      "id": "Provides feedback",
+      "label": "Provides feedback",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "FRONTSTAGE",
+      "label": "FRONTSTAGE",
+      "type": "process",
+      "next": [
+        "Service inquiry portal",
+        "BACKSTAGE"
+      ]
+    },
+    {
+      "id": "Service inquiry portal",
+      "label": "Service inquiry portal",
+      "type": "process",
+      "next": "Customer service representative interact"
+    },
+    {
+      "id": "Customer service representative interact",
+      "label": "Customer service representative interact",
+      "type": "process",
+      "next": "Service request submission form"
+    },
+    {
+      "id": "Service request submission form",
+      "label": "Service request submission form",
+      "type": "process",
+      "next": "Real-time status updates"
+    },
+    {
+      "id": "Real-time status updates",
+      "label": "Real-time status updates",
+      "type": "process",
+      "next": "Service delivery interface"
+    },
+    {
+      "id": "Service delivery interface",
+      "label": "Service delivery interface",
+      "type": "process",
+      "next": "Post-service follow-up"
+    },
+    {
+      "id": "Post-service follow-up",
+      "label": "Post-service follow-up",
+      "type": "process",
+      "next": "Feedback collection"
+    },
+    {
+      "id": "Feedback collection",
+      "label": "Feedback collection",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "BACKSTAGE",
+      "label": "BACKSTAGE",
+      "type": "process",
+      "next": [
+        "Service catalog management",
+        "SUPPORT_PROCESSES"
+      ]
+    },
+    {
+      "id": "Service catalog management",
+      "label": "Service catalog management",
+      "type": "process",
+      "next": "CRM system updates"
+    },
+    {
+      "id": "CRM system updates",
+      "label": "CRM system updates",
+      "type": "process",
+      "next": "Service request processing"
+    },
+    {
+      "id": "Service request processing",
+      "label": "Service request processing",
+      "type": "process",
+      "next": "Internal status tracking"
+    },
+    {
+      "id": "Internal status tracking",
+      "label": "Internal status tracking",
+      "type": "process",
+      "next": "Service delivery coordination"
+    },
+    {
+      "id": "Service delivery coordination",
+      "label": "Service delivery coordination",
+      "type": "process",
+      "next": "Quality assurance checks"
+    },
+    {
+      "id": "Quality assurance checks",
+      "label": "Quality assurance checks",
+      "type": "process",
+      "next": "Feedback analysis"
+    },
+    {
+      "id": "Feedback analysis",
+      "label": "Feedback analysis",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "SUPPORT_PROCESSES",
+      "label": "SUPPORT_PROCESSES",
+      "type": "process",
+      "next": "IT system maintenance"
+    },
+    {
+      "id": "IT system maintenance",
+      "label": "IT system maintenance",
+      "type": "process",
+      "next": "Employee training programs"
+    },
+    {
+      "id": "Employee training programs",
+      "label": "Employee training programs",
+      "type": "process",
+      "next": "Service performance monitoring"
+    },
+    {
+      "id": "Service performance monitoring",
+      "label": "Service performance monitoring",
+      "type": "process",
+      "next": "Inventory/resource management"
+    },
+    {
+      "id": "Inventory/resource management",
+      "label": "Inventory/resource management",
+      "type": "process",
+      "next": "Data analytics tools"
+    },
+    {
+      "id": "Data analytics tools",
+      "label": "Data analytics tools",
+      "type": "process",
+      "next": "Customer relationship management (CRM) s"
+    },
+    {
+      "id": "Customer relationship management (CRM) s",
+      "label": "Customer relationship management (CRM) s",
+      "type": "process",
+      "next": "Internal communication tools"
+    },
+    {
+      "id": "Internal communication tools",
+      "label": "Internal communication tools",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "phases",
+      "label": "phases",
+      "type": "process",
+      "next": [
+        "Pre-Service Engagement",
+        "linesOfInteraction"
+      ]
+    },
+    {
+      "id": "Pre-Service Engagement",
+      "label": "Pre-Service Engagement",
+      "type": "process",
+      "next": "Service Inquiry"
+    },
+    {
+      "id": "Service Inquiry",
+      "label": "Service Inquiry",
+      "type": "process",
+      "next": "Request Submission"
+    },
+    {
+      "id": "Request Submission",
+      "label": "Request Submission",
+      "type": "process",
+      "next": "Processing & Coordination"
+    },
+    {
+      "id": "Processing & Coordination",
+      "label": "Processing & Coordination",
+      "type": "process",
+      "next": "Service Delivery"
+    },
+    {
+      "id": "Service Delivery",
+      "label": "Service Delivery",
+      "type": "process",
+      "next": "Post-Service Follow-up"
+    },
+    {
+      "id": "Post-Service Follow-up",
+      "label": "Post-Service Follow-up",
+      "type": "process",
+      "next": "Feedback & Improvement"
+    },
+    {
+      "id": "Feedback & Improvement",
+      "label": "Feedback & Improvement",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "linesOfInteraction",
+      "label": "linesOfInteraction",
+      "type": "process",
+      "next": [
+        "interactionLine",
+        "painPoints",
+        "customerToFrontstage1: Customer browses service provider's webs",
+        "linesOfVisibility"
+      ]
+    },
+    {
+      "id": "interactionLine",
+      "label": "interactionLine",
+      "type": "process",
+      "next": [
+        "Customer uses inquiry portal",
+        "visibilityLine"
+      ]
+    },
+    {
+      "id": "Customer uses inquiry portal",
+      "label": "Customer uses inquiry portal",
+      "type": "process",
+      "next": "Customer interacts with CSR"
+    },
+    {
+      "id": "Customer interacts with CSR",
+      "label": "Customer interacts with CSR",
+      "type": "process",
+      "next": "Customer submits request form"
+    },
+    {
+      "id": "Customer submits request form",
+      "label": "Customer submits request form",
+      "type": "process",
+      "next": "Customer receives status updates"
+    },
+    {
+      "id": "Customer receives status updates",
+      "label": "Customer receives status updates",
+      "type": "process",
+      "next": "Customer receives service delivery"
+    },
+    {
+      "id": "Customer receives service delivery",
+      "label": "Customer receives service delivery",
+      "type": "process",
+      "next": "Customer receives follow-up"
+    },
+    {
+      "id": "Customer receives follow-up",
+      "label": "Customer receives follow-up",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "visibilityLine",
+      "label": "visibilityLine",
+      "type": "process",
+      "next": "CSR accesses CRM for information"
+    },
+    {
+      "id": "CSR accesses CRM for information",
+      "label": "CSR accesses CRM for information",
+      "type": "process",
+      "next": "CSR processes request in backend"
+    },
+    {
+      "id": "CSR processes request in backend",
+      "label": "CSR processes request in backend",
+      "type": "process",
+      "next": "System updates status internally"
+    },
+    {
+      "id": "System updates status internally",
+      "label": "System updates status internally",
+      "type": "process",
+      "next": "Service team coordinates delivery"
+    },
+    {
+      "id": "Service team coordinates delivery",
+      "label": "Service team coordinates delivery",
+      "type": "process",
+      "next": "QA checks service outcomes"
+    },
+    {
+      "id": "QA checks service outcomes",
+      "label": "QA checks service outcomes",
+      "type": "process",
+      "next": "Analysts process feedback"
+    },
+    {
+      "id": "Analysts process feedback",
+      "label": "Analysts process feedback",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "painPoints",
+      "label": "painPoints",
+      "type": "process",
+      "next": [
+        "Difficult to find relevant service infor",
+        "opportunities",
+        "stage1: Website loading speed is slow during pea"
+      ]
+    },
+    {
+      "id": "Difficult to find relevant service infor",
+      "label": "Difficult to find relevant service infor",
+      "type": "process",
+      "next": "Long wait times for CSR assistance"
+    },
+    {
+      "id": "Long wait times for CSR assistance",
+      "label": "Long wait times for CSR assistance",
+      "type": "process",
+      "next": "Tedious information submission process"
+    },
+    {
+      "id": "Tedious information submission process",
+      "label": "Tedious information submission process",
+      "type": "process",
+      "next": "Unclear service status updates"
+    },
+    {
+      "id": "Unclear service status updates",
+      "label": "Unclear service status updates",
+      "type": "process",
+      "next": "Inconsistent service delivery quality"
+    },
+    {
+      "id": "Inconsistent service delivery quality",
+      "label": "Inconsistent service delivery quality",
+      "type": "process",
+      "next": "Limited post-service follow-up"
+    },
+    {
+      "id": "Limited post-service follow-up",
+      "label": "Limited post-service follow-up",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "opportunities",
+      "label": "opportunities",
+      "type": "process",
+      "next": [
+        "Improved service discovery through searc",
+        "momentsOfTruth",
+        "stage1: Improve website speed and optimize mobil"
+      ]
+    },
+    {
+      "id": "Improved service discovery through searc",
+      "label": "Improved service discovery through searc",
+      "type": "process",
+      "next": "Self-service chatbot for quick inquiries"
+    },
+    {
+      "id": "Self-service chatbot for quick inquiries",
+      "label": "Self-service chatbot for quick inquiries",
+      "type": "process",
+      "next": "Simplified request forms with auto-fill"
+    },
+    {
+      "id": "Simplified request forms with auto-fill",
+      "label": "Simplified request forms with auto-fill",
+      "type": "process",
+      "next": "Real-time visual status tracker"
+    },
+    {
+      "id": "Real-time visual status tracker",
+      "label": "Real-time visual status tracker",
+      "type": "process",
+      "next": "Standardized service delivery protocols"
+    },
+    {
+      "id": "Standardized service delivery protocols",
+      "label": "Standardized service delivery protocols",
+      "type": "process",
+      "next": "Proactive post-service follow-up"
+    },
+    {
+      "id": "Proactive post-service follow-up",
+      "label": "Proactive post-service follow-up",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "momentsOfTruth",
+      "label": "momentsOfTruth",
+      "type": "process",
+      "next": [
+        "Initial service inquiry resolution",
+        "dependencies",
+        "Stage 2: Successful submission of servic"
+      ]
+    },
+    {
+      "id": "Initial service inquiry resolution",
+      "label": "Initial service inquiry resolution",
+      "type": "process",
+      "next": "Request submission accuracy"
+    },
+    {
+      "id": "Request submission accuracy",
+      "label": "Request submission accuracy",
+      "type": "process",
+      "next": "First status update clarity"
+    },
+    {
+      "id": "First status update clarity",
+      "label": "First status update clarity",
+      "type": "process",
+      "next": "Service delivery completion"
+    },
+    {
+      "id": "Service delivery completion",
+      "label": "Service delivery completion",
+      "type": "process",
+      "next": "Follow-up communication"
+    },
+    {
+      "id": "Follow-up communication",
+      "label": "Follow-up communication",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "dependencies",
+      "label": "dependencies",
+      "type": "process",
+      "next": [
+        "FRONTSTAGE_BACKSTAGE",
+        "format: Service Blueprint based on Nielsen Norma",
+        "Website performance depends on server ma"
+      ]
+    },
+    {
+      "id": "FRONTSTAGE_BACKSTAGE",
+      "label": "FRONTSTAGE_BACKSTAGE",
+      "type": "process",
+      "next": [
+        "CSR access to CRM data",
+        "BACKSTAGE_SUPPORT"
+      ]
+    },
+    {
+      "id": "CSR access to CRM data",
+      "label": "CSR access to CRM data",
+      "type": "process",
+      "next": "Request form integration with backend sy"
+    },
+    {
+      "id": "Request form integration with backend sy",
+      "label": "Request form integration with backend sy",
+      "type": "process",
+      "next": "Status update system synchronization"
+    },
+    {
+      "id": "Status update system synchronization",
+      "label": "Status update system synchronization",
+      "type": "process",
+      "next": "Service delivery coordination"
+    },
+    {
+      "id": "BACKSTAGE_SUPPORT",
+      "label": "BACKSTAGE_SUPPORT",
+      "type": "process",
+      "next": "CRM system maintenance"
+    },
+    {
+      "id": "CRM system maintenance",
+      "label": "CRM system maintenance",
+      "type": "process",
+      "next": "Training programs for CSRs"
+    },
+    {
+      "id": "Training programs for CSRs",
+      "label": "Training programs for CSRs",
+      "type": "process",
+      "next": "Performance monitoring tools"
+    },
+    {
+      "id": "Performance monitoring tools",
+      "label": "Performance monitoring tools",
+      "type": "process",
+      "next": "Inventory management for resources"
+    },
+    {
+      "id": "Inventory management for resources",
+      "label": "Inventory management for resources",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "format: Service Blueprint based on Nielsen Norma",
+      "label": "format: Service Blueprint based on Nielsen Norma",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "CUSTOMER ACTIONS",
+      "label": "CUSTOMER ACTIONS",
+      "type": "process",
+      "next": [
+        "stage1: Research and discover service",
+        "FRONTSTAGE (Visible)"
+      ]
+    },
+    {
+      "id": "stage1: Research and discover service",
+      "label": "stage1: Research and discover service",
+      "type": "start",
+      "next": "stage2: Request service"
+    },
+    {
+      "id": "stage2: Request service",
+      "label": "stage2: Request service",
+      "type": "start",
+      "next": "stage3: Wait for service confirmation"
+    },
+    {
+      "id": "stage3: Wait for service confirmation",
+      "label": "stage3: Wait for service confirmation",
+      "type": "start",
+      "next": "stage4: Use service"
+    },
+    {
+      "id": "stage4: Use service",
+      "label": "stage4: Use service",
+      "type": "start",
+      "next": "stage5: Provide feedback"
+    },
+    {
+      "id": "stage5: Provide feedback",
+      "label": "stage5: Provide feedback",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "FRONTSTAGE (Visible)",
+      "label": "FRONTSTAGE (Visible)",
+      "type": "process",
+      "next": [
+        "stage1: Browse online reviews and website",
+        "BACKSTAGE (Invisible)"
+      ]
+    },
+    {
+      "id": "stage1: Browse online reviews and website",
+      "label": "stage1: Browse online reviews and website",
+      "type": "start",
+      "next": "stage2: Submit service request form"
+    },
+    {
+      "id": "stage2: Submit service request form",
+      "label": "stage2: Submit service request form",
+      "type": "start",
+      "next": "stage3: Receive confirmation email"
+    },
+    {
+      "id": "stage3: Receive confirmation email",
+      "label": "stage3: Receive confirmation email",
+      "type": "start",
+      "next": "stage4: Access service portal"
+    },
+    {
+      "id": "stage4: Access service portal",
+      "label": "stage4: Access service portal",
+      "type": "start",
+      "next": "stage5: Fill out feedback survey"
+    },
+    {
+      "id": "stage5: Fill out feedback survey",
+      "label": "stage5: Fill out feedback survey",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "BACKSTAGE (Invisible)",
+      "label": "BACKSTAGE (Invisible)",
+      "type": "process",
+      "next": [
+        "stage1: Monitor website analytics",
+        "SUPPORT PROCESSES"
+      ]
+    },
+    {
+      "id": "stage1: Monitor website analytics",
+      "label": "stage1: Monitor website analytics",
+      "type": "start",
+      "next": "stage2: Assign service request to appropriate te"
+    },
+    {
+      "id": "stage2: Assign service request to appropriate te",
+      "label": "stage2: Assign service request to appropriate te",
+      "type": "start",
+      "next": "stage3: Process service request"
+    },
+    {
+      "id": "stage3: Process service request",
+      "label": "stage3: Process service request",
+      "type": "start",
+      "next": "stage4: Track service usage metrics"
+    },
+    {
+      "id": "stage4: Track service usage metrics",
+      "label": "stage4: Track service usage metrics",
+      "type": "start",
+      "next": "stage5: Analyze feedback data"
+    },
+    {
+      "id": "stage5: Analyze feedback data",
+      "label": "stage5: Analyze feedback data",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "SUPPORT PROCESSES",
+      "label": "SUPPORT PROCESSES",
+      "type": "process",
+      "next": "stage1: SEO optimization for website"
+    },
+    {
+      "id": "stage1: SEO optimization for website",
+      "label": "stage1: SEO optimization for website",
+      "type": "start",
+      "next": "stage2: CRM system updates"
+    },
+    {
+      "id": "stage2: CRM system updates",
+      "label": "stage2: CRM system updates",
+      "type": "start",
+      "next": "stage3: Inventory management"
+    },
+    {
+      "id": "stage3: Inventory management",
+      "label": "stage3: Inventory management",
+      "type": "start",
+      "next": "stage4: Server maintenance"
+    },
+    {
+      "id": "stage4: Server maintenance",
+      "label": "stage4: Server maintenance",
+      "type": "start",
+      "next": "stage5: Feedback database management"
+    },
+    {
+      "id": "stage5: Feedback database management",
+      "label": "stage5: Feedback database management",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "customerToFrontstage1: Customer browses service provider's webs",
+      "label": "customerToFrontstage1: Customer browses service provider's webs",
+      "type": "start",
+      "next": "customerToFrontstage2: Customer submits service request through"
+    },
+    {
+      "id": "customerToFrontstage2: Customer submits service request through",
+      "label": "customerToFrontstage2: Customer submits service request through",
+      "type": "start",
+      "next": "customerToFrontstage3: Customer receives email confirmation wit"
+    },
+    {
+      "id": "customerToFrontstage3: Customer receives email confirmation wit",
+      "label": "customerToFrontstage3: Customer receives email confirmation wit",
+      "type": "start",
+      "next": "customerToFrontstage4: Customer accesses service portal to use"
+    },
+    {
+      "id": "customerToFrontstage4: Customer accesses service portal to use",
+      "label": "customerToFrontstage4: Customer accesses service portal to use ",
+      "type": "start",
+      "next": "customerToFrontstage5: Customer completes feedback survey post-"
+    },
+    {
+      "id": "customerToFrontstage5: Customer completes feedback survey post-",
+      "label": "customerToFrontstage5: Customer completes feedback survey post-",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "linesOfVisibility",
+      "label": "linesOfVisibility",
+      "type": "process",
+      "next": [
+        "frontstageToBackstage1: Website traffic and user behavior data c",
+        "painPoints"
+      ]
+    },
+    {
+      "id": "frontstageToBackstage1: Website traffic and user behavior data c",
+      "label": "frontstageToBackstage1: Website traffic and user behavior data c",
+      "type": "start",
+      "next": "frontstageToBackstage2: Service request details passed to intern"
+    },
+    {
+      "id": "frontstageToBackstage2: Service request details passed to intern",
+      "label": "frontstageToBackstage2: Service request details passed to intern",
+      "type": "start",
+      "next": "frontstageToBackstage3: Confirmation email sent from processing"
+    },
+    {
+      "id": "frontstageToBackstage3: Confirmation email sent from processing",
+      "label": "frontstageToBackstage3: Confirmation email sent from processing ",
+      "type": "start",
+      "next": "frontstageToBackstage4: Service usage data captured by tracking"
+    },
+    {
+      "id": "frontstageToBackstage4: Service usage data captured by tracking",
+      "label": "frontstageToBackstage4: Service usage data captured by tracking ",
+      "type": "start",
+      "next": "frontstageToBackstage5: Feedback survey data stored in database"
+    },
+    {
+      "id": "frontstageToBackstage5: Feedback survey data stored in database",
+      "label": "frontstageToBackstage5: Feedback survey data stored in database",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "stage1: Website loading speed is slow during pea",
+      "label": "stage1: Website loading speed is slow during pea",
+      "type": "start",
+      "next": "stage2: Service request form has unclear instruc"
+    },
+    {
+      "id": "stage2: Service request form has unclear instruc",
+      "label": "stage2: Service request form has unclear instruc",
+      "type": "start",
+      "next": "stage3: Email confirmation sometimes delayed by"
+    },
+    {
+      "id": "stage3: Email confirmation sometimes delayed by",
+      "label": "stage3: Email confirmation sometimes delayed by ",
+      "type": "start",
+      "next": "stage4: Service portal navigation is confusing"
+    },
+    {
+      "id": "stage4: Service portal navigation is confusing",
+      "label": "stage4: Service portal navigation is confusing",
+      "type": "start",
+      "next": "stage5: Feedback survey is too long and repetiti"
+    },
+    {
+      "id": "stage5: Feedback survey is too long and repetiti",
+      "label": "stage5: Feedback survey is too long and repetiti",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "stage1: Improve website speed and optimize mobil",
+      "label": "stage1: Improve website speed and optimize mobil",
+      "type": "start",
+      "next": "stage2: Simplify form design with clear guidance"
+    },
+    {
+      "id": "stage2: Simplify form design with clear guidance",
+      "label": "stage2: Simplify form design with clear guidance",
+      "type": "start",
+      "next": "stage3: Implement automated confirmation email s"
+    },
+    {
+      "id": "stage3: Implement automated confirmation email s",
+      "label": "stage3: Implement automated confirmation email s",
+      "type": "start",
+      "next": "stage4: Redesign portal with user-centric naviga"
+    },
+    {
+      "id": "stage4: Redesign portal with user-centric naviga",
+      "label": "stage4: Redesign portal with user-centric naviga",
+      "type": "start",
+      "next": "stage5: Shorten survey and make it more engaging"
+    },
+    {
+      "id": "stage5: Shorten survey and make it more engaging",
+      "label": "stage5: Shorten survey and make it more engaging",
+      "type": "start",
+      "next": null
+    },
+    {
+      "id": "Stage 2: Successful submission of servic",
+      "label": "Stage 2: Successful submission of servic",
+      "type": "process",
+      "next": "Stage 4: First use of the service portal"
+    },
+    {
+      "id": "Stage 4: First use of the service portal",
+      "label": "Stage 4: First use of the service portal",
+      "type": "process",
+      "next": "Stage 5: Completion of feedback survey"
+    },
+    {
+      "id": "Stage 5: Completion of feedback survey",
+      "label": "Stage 5: Completion of feedback survey",
+      "type": "process",
+      "next": null
+    },
+    {
+      "id": "Website performance depends on server ma",
+      "label": "Website performance depends on server ma",
+      "type": "process",
+      "next": "Service request form submission depends"
+    },
+    {
+      "id": "Service request form submission depends",
+      "label": "Service request form submission depends ",
+      "type": "process",
+      "next": "Email confirmation depends on processing"
+    },
+    {
+      "id": "Email confirmation depends on processing",
+      "label": "Email confirmation depends on processing",
+      "type": "process",
+      "next": "Service portal functionality depends on"
+    },
+    {
+      "id": "Service portal functionality depends on",
+      "label": "Service portal functionality depends on ",
+      "type": "process",
+      "next": "Feedback survey depends on database mana"
+    },
+    {
+      "id": "Feedback survey depends on database mana",
+      "label": "Feedback survey depends on database mana",
+      "type": "process",
+      "next": null
+    }
+  ],
+  "metadata": {
+    "exportedAt": "2025-11-16T19:23:01.547Z",
+    "nodeCount": 148,
+    "connectionCount": 146,
+    "format": "json"
+  }
+}
