@@ -14,9 +14,10 @@ import configDevText from '../../config/config.dev.ini';
 // @ts-ignore
 import configProdText from '../../config/config.prod.ini';
 
-// Determine environment: production if published, dev otherwise
-const isProduction = typeof figma !== 'undefined' && figma.mode === 'default';
-const configText = isProduction ? configProdText : configDevText;
+// Always use dev config for now (localhost proxy)
+// TODO: Implement proper published vs development detection
+const isProduction = false;
+const configText = configDevText;
 
 export type AIProvider = 'qwen' | 'gemini';
 

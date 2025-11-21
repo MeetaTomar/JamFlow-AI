@@ -1355,6 +1355,195 @@ function getSectionColor(sectionName: string): { r: number; g: number; b: number
 }
 
 /**
+ * Force-directed layout optimization to prevent node overlaps
+ * Uses physics simulation to spread nodes apart naturally
+ */
+function optimizeLayoutWithForces(
+  nodePositions: Map<string, { x: number; y: number; level: number; width: number; height: number }>,
+  iterations: number = 50
+): void {
+  const REPULSION_FORCE = 50000; // Nodes repel each other
+  const ATTRACTION_FORCE = 0.01; // Same-level nodes attract slightly
+  const MIN_DISTANCE = 400; // Minimum distance between nodes
+  const DAMPING = 0.85; // Reduce oscillation
+  
+  // Convert to array for easier iteration
+  const nodes = Array.from(nodePositions.entries()).map(([id, pos]) => ({
+    id,
+    x: pos.x,
+    y: pos.y,
+    level: pos.level,
+    width: pos.width || 300,
+    height: pos.height || 100,
+    vx: 0,
+    vy: 0
+  }));
+  
+  for (let iter = 0; iter < iterations; iter++) {
+    // Calculate forces
+    for (let i = 0; i < nodes.length; i++) {
+      const nodeA = nodes[i];
+      
+      for (let j = i + 1; j < nodes.length; j++) {
+        const nodeB = nodes[j];
+        
+        const dx = nodeB.x - nodeA.x;
+        const dy = nodeB.y - nodeA.y;
+        const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+        
+        // Repulsion force (stronger when close)
+        if (distance < MIN_DISTANCE * 2) {
+          const repulsion = REPULSION_FORCE / (distance * distance);
+          const fx = (dx / distance) * repulsion;
+          const fy = (dy / distance) * repulsion;
+          
+          nodeA.vx -= fx;
+          nodeA.vy -= fy;
+          nodeB.vx += fx;
+          nodeB.vy += fy;
+        }
+        
+        // Same-level attraction (keep nodes at same level roughly aligned)
+        if (nodeA.level === nodeB.level) {
+          const attraction = ATTRACTION_FORCE * distance;
+          const fy = (dy / distance) * attraction;
+          nodeA.vy += fy * 0.1;
+          nodeB.vy -= fy * 0.1;
+        }
+      }
+    }
+    
+    // Apply forces
+    for (const node of nodes) {
+      node.x += node.vx;
+      node.y += node.vy;
+      
+      // Damping
+      node.vx *= DAMPING;
+      node.vy *= DAMPING;
+    }
+  }
+  
+  // Update positions
+  for (const node of nodes) {
+    const pos = nodePositions.get(node.id)!;
+    pos.x = node.x;
+    pos.y = node.y;
+  }
+}
+
+/**
+ * Detect and resolve overlapping nodes
+ */
+function resolveOverlaps(
+  nodePositions: Map<string, { x: number; y: number; level: number; width: number; height: number }>,
+  isHorizontal: boolean
+): void {
+  const nodes = Array.from(nodePositions.entries());
+  const PADDING = 50;
+  
+  // Sort by level, then by position
+  nodes.sort(([, a], [, b]) => {
+    if (a.level !== b.level) return a.level - b.level;
+    return isHorizontal ? a.y - b.y : a.x - b.x;
+  });
+  
+  // Check for overlaps and resolve
+  for (let i = 0; i < nodes.length; i++) {
+    const [idA, posA] = nodes[i];
+    
+    for (let j = i + 1; j < nodes.length; j++) {
+      const [idB, posB] = nodes[j];
+      
+      // Calculate bounding boxes
+      const boxA = {
+        left: posA.x - posA.width / 2,
+        right: posA.x + posA.width / 2,
+        top: posA.y - posA.height / 2,
+        bottom: posA.y + posA.height / 2
+      };
+      
+      const boxB = {
+        left: posB.x - posB.width / 2,
+        right: posB.x + posB.width / 2,
+        top: posB.y - posB.height / 2,
+        bottom: posB.y + posB.height / 2
+      };
+      
+      // Check for overlap
+      const overlapX = boxA.right + PADDING > boxB.left && boxA.left - PADDING < boxB.right;
+      const overlapY = boxA.bottom + PADDING > boxB.top && boxA.top - PADDING < boxB.bottom;
+      
+      if (overlapX && overlapY) {
+        // Calculate overlap amounts
+        const overlapAmountX = Math.min(
+          boxA.right - boxB.left + PADDING,
+          boxB.right - boxA.left + PADDING
+        );
+        const overlapAmountY = Math.min(
+          boxA.bottom - boxB.top + PADDING,
+          boxB.bottom - boxA.top + PADDING
+        );
+        
+        // Move nodes apart in the direction of least overlap
+        if (posA.level === posB.level) {
+          // Same level - push apart perpendicular to flow direction
+          if (isHorizontal) {
+            const moveY = overlapAmountY / 2;
+            posA.y -= moveY;
+            posB.y += moveY;
+          } else {
+            const moveX = overlapAmountX / 2;
+            posA.x -= moveX;
+            posB.x += moveX;
+          }
+        } else {
+          // Different levels - push apart perpendicular only
+          if (isHorizontal) {
+            if (overlapY && overlapAmountY > 0) {
+              const moveY = overlapAmountY / 2;
+              if (posB.y > posA.y) {
+                posB.y += moveY;
+              } else {
+                posA.y += moveY;
+              }
+            }
+          } else {
+            if (overlapX && overlapAmountX > 0) {
+              const moveX = overlapAmountX / 2;
+              if (posB.x > posA.x) {
+                posB.x += moveX;
+              } else {
+                posA.x += moveX;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Calculate dynamic spacing based on node density at each level
+ */
+function calculateDynamicSpacing(
+  nodesByLevel: Map<number, string[]>,
+  baseSpacing: number
+): number {
+  let maxNodesAtLevel = 0;
+  
+  nodesByLevel.forEach((nodes) => {
+    maxNodesAtLevel = Math.max(maxNodesAtLevel, nodes.length);
+  });
+  
+  // Increase spacing for denser levels
+  if (maxNodesAtLevel > 10) return baseSpacing * 1.5;
+  if (maxNodesAtLevel > 5) return baseSpacing * 1.2;
+  return baseSpacing;
+}
+
+/**
  * Create a matrix/swimlane diagram (Customer Journey or Service Blueprint)
  */
 async function createMatrixDiagram(
@@ -1563,10 +1752,11 @@ async function createFlowchartDiagram(
   const isHorizontal = layoutDirection === 'horizontal' || !layoutDirection;
   console.log(`🎨 Layout direction: ${isVertical ? 'VERTICAL' : 'HORIZONTAL'}${layoutDirection ? '' : ' (default)'}`);
   
-  const nodePositions = new Map<string, { x: number; y: number; level: number }>();
+  const nodePositions = new Map<string, { x: number; y: number; level: number; width: number; height: number }>();
   let VERTICAL_SPACING = 500;  // Base spacing for vertical separation
   let HORIZONTAL_SPACING = 700;  // Base spacing for horizontal separation
   const DIAGRAM_SPACING = 800;  // Space between diagrams
+  const USE_FORCE_OPTIMIZATION = true; // Enable physics-based layout optimization
   
   // Calculate starting position
   let startX = 0;
@@ -1686,11 +1876,17 @@ async function createFlowchartDiagram(
   
   console.log(`🌳 Detected ${isHierarchicalTree ? 'HIERARCHICAL TREE' : 'LINEAR FLOW'} structure (${totalBranches} branches)`);
   
+  // Calculate dynamic spacing based on node density
+  VERTICAL_SPACING = calculateDynamicSpacing(nodesByLevel, 500);
+  HORIZONTAL_SPACING = calculateDynamicSpacing(nodesByLevel, 700);
+  
   // Adjust spacing for tree layouts to prevent overlaps
   if (isHierarchicalTree) {
-    VERTICAL_SPACING = 350;  // Tighter vertical spacing for trees (nodes spread across more width)
-    HORIZONTAL_SPACING = 900;  // Much wider horizontal spacing for tree depth
+    VERTICAL_SPACING = Math.max(350, VERTICAL_SPACING);  // Tighter vertical spacing for trees
+    HORIZONTAL_SPACING = Math.max(900, HORIZONTAL_SPACING * 1.3);  // Much wider horizontal spacing
     console.log(`📏 Using tree layout spacing: V=${VERTICAL_SPACING}, H=${HORIZONTAL_SPACING}`);
+  } else {
+    console.log(`📏 Using dynamic spacing: V=${VERTICAL_SPACING}, H=${HORIZONTAL_SPACING}`);
   }
   
   // Use tree layout for hierarchical structures, level-based for linear flows
@@ -1742,36 +1938,111 @@ async function createFlowchartDiagram(
   }
   
   // Calculate vertical centering offset for horizontal layouts
+  // Ensure offset doesn't create negative positions
   const maxBranchIndex = Math.max(...Array.from(nodeBranchIndices.values()));
-  const verticalCenterOffset = isHorizontal ? -(maxBranchIndex * VERTICAL_SPACING) / 2 : 0;
+  const minBranchIndex = Math.min(...Array.from(nodeBranchIndices.values()));
+  const verticalCenterOffset = isHorizontal ? -(minBranchIndex * VERTICAL_SPACING) : 0;
   
   // Third pass: Create shapes at calculated positions
-  // Process ALL nodes in the flow, including disconnected ones
+  // Detect disconnected subgraphs and space them out horizontally
   const visited = new Set<string>();
-  const renderQueue: string[] = [];
+  const renderQueue: Array<{ id: string; subgraphIndex: number }> = [];
   
-  // Start with the main start node
-  renderQueue.push(startNode.id);
-  
-  // Add all other nodes to ensure disconnected subgraphs are rendered
+  // Build bidirectional connection map (both forward and backward links)
+  const connections = new Map<string, Set<string>>();
   flow.forEach(step => {
-    if (step.id && !renderQueue.includes(step.id)) {
-      renderQueue.push(step.id);
+    if (!step.id) return;
+    if (!connections.has(step.id)) connections.set(step.id, new Set());
+    
+    // Add forward connections
+    if (step.next) {
+      let nextItems: string[] = [];
+      if (typeof step.next === 'string') {
+        nextItems = [step.next];
+      } else if (Array.isArray(step.next)) {
+        nextItems = step.next;
+      } else if (typeof step.next === 'object') {
+        nextItems = Object.values(step.next) as string[];
+      }
+      
+      nextItems.forEach(nextId => {
+        connections.get(step.id)!.add(nextId);
+        // Add backward connection
+        if (!connections.has(nextId)) connections.set(nextId, new Set());
+        connections.get(nextId)!.add(step.id);
+      });
     }
   });
   
-  console.log(`📊 Rendering ${renderQueue.length} nodes (including disconnected subgraphs)`);
+  // Identify disconnected subgraphs using BFS with bidirectional traversal
+  const subgraphs: string[][] = [];
+  const nodeToSubgraph = new Map<string, number>();
+  
+  flow.forEach(step => {
+    if (!step.id || nodeToSubgraph.has(step.id)) return;
+    
+    // Start new subgraph
+    const subgraph: string[] = [];
+    const queue = [step.id];
+    const subVisited = new Set<string>();
+    
+    while (queue.length > 0) {
+      const currentId = queue.shift()!;
+      if (subVisited.has(currentId)) continue;
+      subVisited.add(currentId);
+      
+      subgraph.push(currentId);
+      nodeToSubgraph.set(currentId, subgraphs.length);
+      
+      // Add all connected nodes (both forward and backward)
+      const connectedNodes = connections.get(currentId) || new Set();
+      connectedNodes.forEach(connectedId => {
+        if (!subVisited.has(connectedId)) {
+          queue.push(connectedId);
+        }
+      });
+    }
+    
+    subgraphs.push(subgraph);
+  });
+  
+  console.log(`🔍 Detected ${subgraphs.length} disconnected subgraph(s)`);
+  
+  // Add all nodes to render queue with their subgraph index
+  flow.forEach(step => {
+    if (step.id) {
+      const subgraphIndex = nodeToSubgraph.get(step.id) || 0;
+      renderQueue.push({ id: step.id, subgraphIndex });
+    }
+  });
+  
+  console.log(`📊 Rendering ${renderQueue.length} nodes across ${subgraphs.length} subgraph(s)`);
+  
+  // Calculate max dimensions per subgraph to space them properly
+  const subgraphWidths = subgraphs.map((subgraph, idx) => {
+    const maxLevel = Math.max(...subgraph.map(id => nodeLevels.get(id) || 0));
+    return (maxLevel + 1) * HORIZONTAL_SPACING + 500; // Add padding
+  });
+  
+  // Calculate X offsets for each subgraph
+  const subgraphOffsets: number[] = [0];
+  for (let i = 1; i < subgraphs.length; i++) {
+    subgraphOffsets[i] = subgraphOffsets[i - 1] + subgraphWidths[i - 1] + DIAGRAM_SPACING;
+  }
+  
+  const visitedSet = new Set<string>();
   
   while (renderQueue.length > 0) {
-    const currentId = renderQueue.shift()!;
-    if (visited.has(currentId)) continue;
-    visited.add(currentId);
+    const current = renderQueue.shift()!;
+    if (visitedSet.has(current.id)) continue;
+    visitedSet.add(current.id);
     
-    const step = flowMap.get(currentId);
+    const step = flowMap.get(current.id);
     if (!step) continue;
     
-    const level = nodeLevels.get(currentId) || 0;
-    const branchIndex = nodeBranchIndices.get(currentId) || 0;
+    const level = nodeLevels.get(current.id) || 0;
+    const branchIndex = nodeBranchIndices.get(current.id) || 0;
+    const subgraphOffset = subgraphOffsets[current.subgraphIndex] || 0;
     
     // Calculate position based on layout direction
     let finalX: number;
@@ -1779,13 +2050,17 @@ async function createFlowchartDiagram(
     
     if (isHorizontal) {
       // Horizontal: X advances by level, Y varies by branch
-      finalX = startX + level * HORIZONTAL_SPACING;
+      finalX = startX + subgraphOffset + level * HORIZONTAL_SPACING;
       finalY = startY + branchIndex * VERTICAL_SPACING + verticalCenterOffset;
     } else {
       // Vertical: Y advances by level, X varies by branch  
-      finalX = startX + branchIndex * HORIZONTAL_SPACING;
+      finalX = startX + subgraphOffset + branchIndex * HORIZONTAL_SPACING;
       finalY = startY + level * VERTICAL_SPACING;
     }
+    
+    // Safety check: Ensure no negative positions
+    finalY = Math.max(100, finalY);
+    finalX = Math.max(100, finalX);
     
     console.log(`[Layout] Node ${step.id} at level ${level}, branch ${branchIndex}, position (${finalX}, ${finalY})`);
     
@@ -1852,27 +2127,41 @@ async function createFlowchartDiagram(
     shape.name = `${step.id}::${step.type}::${cleanLabel}`;
     
     nodes.set(step.id, shape);
-    nodePositions.set(step.id, { x: finalX, y: finalY, level: level });
-    
-    // Add next nodes to render queue
-    if (step.next) {
-      let nextItems: string[] = [];
-      
-      if (typeof step.next === 'string') {
-        nextItems = [step.next];
-      } else if (Array.isArray(step.next)) {
-        nextItems = step.next;
-      } else if (typeof step.next === 'object') {
-        nextItems = Object.values(step.next) as string[];
-      }
-      
-      nextItems.forEach((nextId: string) => {
-        if (!visited.has(nextId)) {
-          renderQueue.push(nextId);
-        }
-      });
-    }
+    nodePositions.set(step.id, { 
+      x: finalX, 
+      y: finalY, 
+      level: level,
+      width: nodeWidth,
+      height: nodeHeight
+    });
   }
+  
+  // Apply layout optimizations to prevent overlaps
+  console.log('🎯 Optimizing layout to prevent overlaps...');
+  
+  // Step 1: Resolve overlaps
+  resolveOverlaps(nodePositions, isHorizontal);
+  
+  // Step 2: Apply force-directed optimization for complex diagrams
+  if (USE_FORCE_OPTIMIZATION && nodes.size > 5) {
+    const iterations = Math.min(50, nodes.size * 2); // More iterations for larger diagrams
+    optimizeLayoutWithForces(nodePositions, iterations);
+    console.log(`✅ Applied force-directed layout (${iterations} iterations)`);
+  }
+  
+  // Step 3: Final overlap check and resolution
+  resolveOverlaps(nodePositions, isHorizontal);
+  
+  // Update node positions based on optimization
+  nodePositions.forEach((pos, nodeId) => {
+    const node = nodes.get(nodeId);
+    if (node) {
+      node.x = pos.x;
+      node.y = pos.y;
+    }
+  });
+  
+  console.log('✅ Layout optimization complete');
   
   // Create connectors
   for (const step of flow) {
@@ -2134,7 +2423,7 @@ function createShape(
 }
 
 /**
- * Create a connector between two nodes
+ * Create a connector between two nodes with smart routing
  */
 function createConnector(
   startNode: SceneNode,
@@ -2144,30 +2433,55 @@ function createConnector(
 ): void {
   const connector = figma.createConnector();
   
+  // Calculate relative positions to determine best connection points
+  const dx = endNode.x - startNode.x;
+  const dy = endNode.y - startNode.y;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  
+  // Smart magnet selection based on relative positions
+  let startMagnet: 'AUTO' | 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT' = 'AUTO';
+  let endMagnet: 'AUTO' | 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT' = 'AUTO';
+  
+  // Use directional magnets for clearer routing
+  if (Math.abs(dx) > Math.abs(dy)) {
+    // Horizontal flow dominates
+    startMagnet = dx > 0 ? 'RIGHT' : 'LEFT';
+    endMagnet = dx > 0 ? 'LEFT' : 'RIGHT';
+  } else {
+    // Vertical flow dominates
+    startMagnet = dy > 0 ? 'BOTTOM' : 'TOP';
+    endMagnet = dy > 0 ? 'TOP' : 'BOTTOM';
+  }
+  
   connector.connectorStart = {
     endpointNodeId: startNode.id,
-    magnet: 'AUTO'
+    magnet: startMagnet
   };
   
   connector.connectorEnd = {
     endpointNodeId: endNode.id,
-    magnet: 'AUTO'
+    magnet: endMagnet
   };
   
-  // Use bent (elbow) connector style
-  connector.connectorLineType = 'ELBOWED';
+  // Choose connector style based on complexity
+  // Use ELBOWED for complex routing, STRAIGHT for simple direct connections
+  if (distance < 500 && Math.abs(dx - dy) < 100) {
+    connector.connectorLineType = 'STRAIGHT';
+  } else {
+    connector.connectorLineType = 'ELBOWED';
+  }
   
   // Style the connector
   connector.strokes = [{ type: 'SOLID', color: { r: 0.3, g: 0.3, b: 0.3 } }];
   connector.strokeWeight = 2;
   
+  // Add arrow cap to show direction
+  connector.connectorEndStrokeCap = 'ARROW_EQUILATERAL';
+  
   // Store label in connector name for export
   if (label) {
     connector.name = `connector::${label}`;
   }
-  
-  // TODO: Add label text to connector if provided
-  // FigJam connectors don't support text directly, would need separate text node
   
   connectors.push(connector);
 }
