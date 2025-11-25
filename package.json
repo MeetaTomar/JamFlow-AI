@@ -63,9 +63,24 @@
   "dependencies": {
     "ini": "^4.1.1",
     "jsonpath-plus": "^7.2.0",
+    "node-fetch": "^3.3.2",
     "pdf-parse": "^1.1.1",
     "pizzip": "^3.2.0",
     "uuid": "^13.0.0",
     "xlsx": "^0.18.5"
-  }
+  },
+  "directories": {
+    "doc": "docs",
+    "example": "examples",
+    "test": "tests"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IONOscar/JamFlow-AI.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/IONOscar/JamFlow-AI/issues"
+  },
+  "homepage": "https://github.com/IONOscar/JamFlow-AI#readme"
 }
